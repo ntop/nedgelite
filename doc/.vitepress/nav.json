@@ -1,0 +1,49 @@
+{
+ "sidebar": [
+  {
+   "text": "User's Guide",
+   "items": [
+    {
+     "text": "Introduction",
+     "link": "/introduction"
+    },
+    {
+     "text": "Installation",
+     "link": "/install"
+    },
+    {
+     "text": "Quick Start Guide",
+     "link": "/quick_start"
+    },
+    {
+     "text": "Netfilter Setup",
+     "link": "/netfilter_setup"
+    },
+    {
+     "text": "Configuration",
+     "link": "/configuration"
+    },
+    {
+     "text": "Policy Rules",
+     "link": "/policies"
+    },
+    {
+     "text": "ntopng Integration",
+     "link": "/ntopng_integration"
+    },
+    {
+     "text": "Advanced Features",
+     "link": "/advanced"
+    },
+    {
+     "text": "Troubleshooting",
+     "link": "/troubleshooting"
+    },
+    {
+     "text": "License Management",
+     "link": "/license"
+    }
+   ]
+  }
+ ]
+}
