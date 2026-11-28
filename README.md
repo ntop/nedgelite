@@ -1,4 +1,4 @@
-![ntop][ntop_logo]
+![nedgelite_logo]
 # nEdge Lite
 This repository contains open source components and extensions for nEdge Lite
 
@@ -8,7 +8,7 @@ Here you can find:
 
 Enjoy!
 
-[ntop_logo]: https://www.ntop.org/wp-content/uploads/2025/06/ntop-logo.png
+[nedgelite_logo]: https://www.ntop.org/images/2026/07/nedge-lite-icon.webp
 
 ### Documentation
 
