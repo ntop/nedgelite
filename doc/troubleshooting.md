@@ -30,7 +30,14 @@ nedgelite --show-system-id
 
 ### Unable to Bind to NFQUEUE
 
-**Problem**: `Unable to open queue 0` or `Unable to bind to queue`
+**Problem**: nEdge Lite exits at startup with:
+
+```text
+Unable to attach to NF_QUEUE 0: is it already in use?
+Unable to poll queue 0 (is another nedgelite instance running?): leaving
+```
+
+nEdge Lite exits if any of the queues given with `-q` cannot be opened: running on a subset of the queues would let the traffic of the missing ones pass uninspected.
 
 **Causes and Solutions**:
 
@@ -296,23 +303,50 @@ dmesg | grep nf_queue
 ```shell
 # Check if policy file is being loaded
 sudo nedgelite -q 0 -r /etc/nedgelite/policy.json -v
-# Look for "Loading policy" messages
+# Look for "Loaded rules from /etc/nedgelite/policy.json"
+# and for warnings printed while loading the file
 
-# Verify JSON syntax
-cat /etc/nedgelite/policy.json | jq .
+# Verify the JSON syntax
+grep -v '^ *#' /etc/nedgelite/policy.json | jq -c . > /dev/null
 ```
 
 **Solutions**:
 
 1.  **JSON syntax error**:
 
-    ```shell
-    # Validate JSON
-    cat /etc/nedgelite/policy.json | jq .
-    # Fix any syntax errors
+    Invalid objects are skipped. The log shows the line of the error, and the line where the skipped object starts:
+
+    ```text
+    ERROR: [JSON Error @ line 5][object value separator ',' expected]   "policy": {"id": 2}
+    WARNING: Invalid parsing of line 3
     ```
 
-2.  **Pool not matching traffic**:
+    Validate the file (without `#` comments, `jq` reports the first error):
+
+    ```shell
+    grep -v '^ *#' /etc/nedgelite/policy.json | jq -c . > /dev/null
+    ```
+
+2.  **Policy or pool skipped**:
+
+    A policy whose `root` policy does not exist (for example `"root": 0` without a policy with id `0`) is skipped, together with the pools that use it:
+
+    ```text
+    WARNING: Skipping policy [id: 1][name: "Kids"]: unable to find root policy [id: 0]
+    WARNING: Skipping pool [id: 1][name: "Kids"]: unable to find policy [id: 1]
+    ```
+
+    Remove `root`, or define the parent policy. Every policy also needs the `markers` (can be `{}`) and `default_marker` keys. See [Policy Inheritance](/policies.md#policy-inheritance).
+
+3.  **Unknown protocol or category names**:
+
+    Markers with names unknown to nDPI are ignored (`WARNING: Unknown protocol ...`). Check the exact names with `nedgelite -H`, and the category of each protocol: for example YouTube is in `Media` and Netflix in `Video`, not in `Streaming`.
+
+4.  **Country, continent or ASN markers never match**:
+
+    They require a `geoip` line in the policy file (see [GeoIP Databases](/policies.md#geoip-databases)).
+
+5.  **Pool not matching traffic**:
 
     Verify IP ranges in pool definition:
 
@@ -325,7 +359,7 @@ cat /etc/nedgelite/policy.json | jq .
     }
     ```
 
-3.  **Reload policy**:
+6.  **Reload policy**:
 
     ```shell
     sudo kill -HUP $(pidof nedgelite)

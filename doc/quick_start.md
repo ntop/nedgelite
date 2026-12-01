@@ -143,8 +143,7 @@ Create `/etc/nedgelite/policy.json`:
   "pool": {
     "id": 1,
     "name": "Default Pool",
-    "ip": ["192.168.1.0/24"],
-    "mac": []
+    "ip": ["192.168.1.0/24"]
   },
   "policy": {
     "id": 1
@@ -153,7 +152,6 @@ Create `/etc/nedgelite/policy.json`:
 {
   "policy": {
     "id": 1,
-    "root": 0,
     "name": "Default Policy",
     "markers": {
       "protocols": {
@@ -163,18 +161,17 @@ Create `/etc/nedgelite/policy.json`:
       },
       "categories": {
         "SocialNetwork": "drop",
-        "Streaming": "drop"
-      },
-      "countries": {},
-      "continents": {},
-      "asn": {}
+        "Video": "drop"
+      }
     },
     "default_marker": "pass"
   }
 }
 ```
 
-This policy blocks Facebook, YouTube, BitTorrent, and entire categories like Social Networks and Streaming.
+Replace `192.168.1.0/24` with your LAN subnet.
+
+This policy blocks Facebook, YouTube, BitTorrent, and entire categories like Social Networks and Video streaming for the hosts of the pool. Traffic of other hosts is passed, as there is no default policy (id `0`). See [Policy Rules](/policies.md) for the complete format.
 
 ### Step 2: Start nEdge Lite with Policy File
 
@@ -260,6 +257,8 @@ If you are configuring policies via ntopng instead, they are automatically reloa
 
 ## Common Use Cases
 
+The following snippets show the `markers` object of a policy line (see [Policy Rules](/policies.md)).
+
 ### Block Social Media
 
 ```json
@@ -288,7 +287,7 @@ If you are configuring policies via ntopng instead, they are automatically reloa
     "Netflix": "drop",
     "YouTube": "drop",
     "Hulu": "drop",
-    "Disney+": "drop"
+    "DisneyPlus": "drop"
   }
 }
 ```
@@ -305,6 +304,8 @@ If you are configuring policies via ntopng instead, they are automatically reloa
 ```
 
 ### Block Traffic from Specific Countries
+
+Country and continent markers require the GeoIP databases to be configured in the policy file (see [GeoIP Databases](/policies.md#geoip-databases)).
 
 ```json
 "markers": {
