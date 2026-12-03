@@ -139,10 +139,10 @@ cat /proc/net/netfilter/nfnetlink_queue
 
 ```shell
 # Run with verbose logging
-sudo nedgelite -q 0 -r /etc/nedgelite/policy.json -v
+sudo nedgelite -q 0 -r /etc/nedgelite/rules.conf -v
 
-# Check conntrack marks
-sudo conntrack -L | grep mark=2
+# Check conntrack marks: the verdict is the mark modulo 256 (2 = drop)
+sudo conntrack -L | awk '{ for(i = 1; i <= NF; i++) if($i ~ /^mark=/ && substr($i, 6) % 256 == 2) print }'
 
 # View blocked flows in ntopng
 ```
@@ -301,46 +301,35 @@ dmesg | grep nf_queue
 **Diagnosis**:
 
 ```shell
-# Check if policy file is being loaded
-sudo nedgelite -q 0 -r /etc/nedgelite/policy.json -v
-# Look for "Loaded rules from /etc/nedgelite/policy.json"
-# and for warnings printed while loading the file
-
-# Verify the JSON syntax
-grep -v '^ *#' /etc/nedgelite/policy.json | jq -c . > /dev/null
+# Check the log when the policy file is loaded (startup or SIGHUP)
+sudo journalctl -u nedgelite | grep -i -E "rules|policy"
+# Look for "Loaded rules from /etc/nedgelite/rules.conf" or "Policy applied",
+# and for the errors and warnings printed while validating the file
 ```
+
+With the [REST API](/rest_api.md) enabled, `POST /api/v1/config/validate` checks a file without applying it, and `GET /api/v1/lookup/<ip>` shows the group and policy of an address.
 
 **Solutions**:
 
-1.  **JSON syntax error**:
+1.  **The file was rejected**:
 
-    Invalid objects are skipped. The log shows the line of the error, and the line where the skipped object starts:
-
-    ```text
-    ERROR: [JSON Error @ line 5][object value separator ',' expected]   "policy": {"id": 2}
-    WARNING: Invalid parsing of line 3
-    ```
-
-    Validate the file (without `#` comments, `jq` reports the first error):
-
-    ```shell
-    grep -v '^ *#' /etc/nedgelite/policy.json | jq -c . > /dev/null
-    ```
-
-2.  **Policy or pool skipped**:
-
-    A policy whose `root` policy does not exist (for example `"root": 0` without a policy with id `0`) is skipped, together with the pools that use it:
+    Errors (JSON syntax, undefined references, invalid values) reject the whole file. At startup nEdge Lite exits; on SIGHUP or an ntopng push the running policies are kept. Every error is logged with its line number:
 
     ```text
-    WARNING: Skipping policy [id: 1][name: "Kids"]: unable to find root policy [id: 0]
-    WARNING: Skipping pool [id: 1][name: "Kids"]: unable to find policy [id: 1]
+    ERROR: /etc/nedgelite/rules.conf: line 5: JSON error (...)
+    ERROR: /etc/nedgelite/rules.conf: line 7: policy 1: root policy 0 is not defined
+    ERROR: Invalid policy file /etc/nedgelite/rules.conf: running policy kept
     ```
 
-    Remove `root`, or define the parent policy. Every policy also needs the `markers` (can be `{}`) and `default_marker` keys. See [Policy Inheritance](/policies.md#policy-inheritance).
+    Fix the file and reload it. See [Validation](/policies.md#validation). Every policy needs `default_marker`; a `root` or a pool's `policy.id` must refer to a policy defined in the file.
+
+2.  **Too many pools or policies**:
+
+    The default limits are 16 pools and 16 policies. Raise them with `--max-pools` and `--max-policies`.
 
 3.  **Unknown protocol or category names**:
 
-    Markers with names unknown to nDPI are ignored (`WARNING: Unknown protocol ...`). Check the exact names with `nedgelite -H`, and the category of each protocol: for example YouTube is in `Media` and Netflix in `Video`, not in `Streaming`.
+    Markers with names unknown to nDPI are ignored, with a warning (`line 9: policy 2: unknown protocol name 'Facebok': rule ignored`). Check the exact names with `nedgelite -H`, and the category of each protocol: for example YouTube is in `Media` and Netflix in `Video`, not in `Streaming`.
 
 4.  **Country, continent or ASN markers never match**:
 
@@ -377,20 +366,23 @@ grep -v '^ *#' /etc/nedgelite/policy.json | jq -c . > /dev/null
     sudo kill -HUP $(pidof nedgelite)
     ```
 
-2.  **Restart nEdge Lite**:
+    Check the log: `Policy applied [source: sighup]` means the new file is in force; an `Invalid policy file` error means it was rejected and the previous policies are still running.
 
-    ```shell
-    sudo killall nedgelite
-    sudo nedgelite -q 0 -r /etc/nedgelite/policy.json -z tcp://127.0.0.1:1234
-    ```
+2.  **ntopng overwrote the file**:
 
-3.  **Clear conntrack**:
+    When nEdge Lite runs with `-p` (`--zmq-policy-endpoint`), policies pushed by ntopng are written to the policy file and replace its pools and policies. In that case, make the changes in ntopng. Without `-p`, ntopng never changes the file.
 
-    Existing connections retain old marks:
+3.  **Live connections**:
+
+    With `--reeval flush` (default) the affected live connections are deleted and inspected again; the log shows how many (`Re-evaluation (flush): ...`). With `--reeval precise`, connections whose verdict came from a hostname, flow risk or MAC pool rule keep it until they reconnect. With `--reeval off` they all keep their verdict. To inspect all connections again:
 
     ```shell
     sudo conntrack -F
     ```
+
+4.  **MAC pools**:
+
+    Live connections are matched to pools by IP address only, so a policy change for a MAC pool may reach only new connections.
 
 ## ntopng Integration Issues
 
@@ -479,12 +471,43 @@ ps aux | grep ntopng | grep tcp://
     sudo netstat -tn | grep 5557
     ```
 
-3.  **Restart both services**:
+3.  **Check the log**:
+
+    A pushed policy is validated like the policy file. If it has errors it is rejected (`Invalid policy push: rejected, /etc/nedgelite/rules.conf unchanged`) and the errors are logged with their line numbers. Otherwise the log shows `Policy push written to /etc/nedgelite/rules.conf`.
+
+4.  **Restart both services**:
 
     ```shell
     sudo killall ntopng nedgelite
     # Start ntopng first, then nEdge Lite
     ```
+
+## Shaping, Routing and REST API Issues
+
+### Users Not Shaped
+
+1.  Check that `--shaper-hook` is set and that the log shows `Shaper synced [...][users: N]` with the expected number of users. Users inside network (CIDR) members appear only after their first connection.
+2.  Check the classes: `tc -s class show dev <LAN>` (download) and `tc -s class show dev nl-ifb0` (upload, router and single interface mode).
+3.  MAC members are not shaped (a validation warning is logged): add the IP addresses of the devices.
+4.  `--lan` and `--wan` must name the real interfaces: the script uses them to find where to shape. Errors of the script are logged, and nEdge Lite retries every 10 seconds.
+
+See [Per-User Shaping](/shaping.md).
+
+### Multi-WAN Routing Not Applied
+
+1.  `Routing ids are set but packets are queued in FORWARD (bridge mode), not in PREROUTING` in the log: netfilter was not set up in router mode. Use `bridge_setup_nft.sh <LAN> <WAN>[,<WAN>...] --router` (or `--router` in `nedgelite.conf`).
+2.  `Routing script ... failed: retrying in 30 s`: check the script output in the log, and run `sudo /usr/share/nedgelite/scripts/routing/nedgelite-routing status`.
+3.  Failover does not happen: the gateway monitor must run (`systemctl status nedgelite-routing`), and the `monitor` addresses of each gateway must answer pings through its interface.
+
+See [Multi-WAN Routing](/multiwan.md).
+
+### REST API Not Answering
+
+1.  The API is HTTPS only (`https://`, with `-k` for the self-signed certificate) and listens on `127.0.0.1` unless an address is given in `--http-port`.
+2.  `401`: the `Authorization: Bearer <token>` header is missing or the token is wrong.
+3.  nEdge Lite exits at startup when the API is enabled without a token of at least 16 characters.
+
+See [REST API](/rest_api.md).
 
 ## Performance Issues
 
@@ -641,7 +664,7 @@ sudo sysctl -p
 ### Verbose Logging
 
 ```shell
-sudo nedgelite -q 0 -r /etc/nedgelite/policy.json -z tcp://127.0.0.1:1234 -v
+sudo nedgelite -q 0 -r /etc/nedgelite/rules.conf -z tcp://127.0.0.1:1234 -v
 ```
 
 ### Packet Capture
@@ -706,7 +729,7 @@ If you cannot resolve an issue:
 
     # Configuration
     iptables -t mangle -L -n -v
-    cat /etc/nedgelite/policy.json
+    cat /etc/nedgelite/rules.conf
     ps aux | grep nedgelite
 
     # Statistics

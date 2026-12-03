@@ -18,10 +18,10 @@ nEdge Lite supports distributing packet processing across multiple CPU cores usi
 ```shell
 # Configure 4 queues with CPU fanout
 sudo iptables -t mangle -A PREROUTING -j CONNMARK --restore-mark
-sudo iptables -t mangle -A PREROUTING -m mark --mark 2 -j DROP
-sudo iptables -t mangle -A PREROUTING -m mark --mark 0 \
+sudo iptables -t mangle -A PREROUTING -m mark --mark 2/0xff -j DROP
+sudo iptables -t mangle -A PREROUTING -m mark --mark 0/0xff \
   -j NFQUEUE --queue-balance 0:3 --queue-cpu-fanout
-sudo iptables -t mangle -A POSTROUTING -j CONNMARK --save-mark
+sudo iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
 ```
 
 **Start nEdge Lite:**
@@ -30,12 +30,14 @@ sudo iptables -t mangle -A POSTROUTING -j CONNMARK --save-mark
 sudo nedgelite -q 0:4 -z tcp://127.0.0.1:1234
 ```
 
-This creates 4 threads, each handling one queue (0, 1, 2, 3).
+This creates 4 threads, each handling one queue (0, 1, 2, 3). `--queue-balance` keeps all the packets of a connection on the same queue.
+
+The setup scripts use a single queue. To use several, edit `NFQUEUE_NUM` in the script (for example `NFQUEUE_NUM="0:3"`), and start nEdge Lite with the matching `-q 0:4`.
 
 ### Performance Benefits
 
 - **Parallel Processing**: Distributes packet inspection across CPU cores
-- **Higher Throughput**: Scales linearly with number of queues (up to available cores)
+- **Higher Throughput**: Throughput grows with the number of queues, up to the number of available cores
 - **Lower Latency**: Reduces per-packet processing time
 
 ### Optimal Queue Count
@@ -88,13 +90,15 @@ sudo sysctl -w net.netfilter.nf_conntrack_tcp_timeout_established=3600
 sudo sysctl -w net.netfilter.nf_conntrack_tcp_timeout_close_wait=30
 ```
 
-**Increase NFQUEUE Buffer:**
+**NFQUEUE Length:**
+
+The queue length is set by nEdge Lite, not by the iptables rule: each queue holds up to 4096 packets waiting for a verdict, with a 512 MB netlink receive buffer. When a queue is full, the kernel drops the new packets. Check the drop counters (`queue_dropped` and `user_dropped`, the 6th and 7th columns) in:
 
 ```shell
-# In iptables rule
-sudo iptables -t mangle -A PREROUTING -m mark --mark 0 \
-  -j NFQUEUE --queue-num 0 --queue-bypass --queue-size 4096
+cat /proc/net/netfilter/nfnetlink_queue
 ```
+
+If they grow, add queues (see [Multi-Queue Processing](#multi-queue-processing)). `--queue-bypass` in the iptables rule only lets packets through when no program is listening on the queue (for example while nEdge Lite is stopped); it does not help when the queue is full.
 
 ### Memory Management
 
@@ -106,7 +110,7 @@ ps aux | grep nedgelite
 pmap $(pidof nedgelite)
 ```
 
-**Flow Hash Size**: The flow hash table is fixed at compile time. For very high flow counts, consider increasing the hash table size in the source code.
+**Flow Table Size**: Each queue tracks up to 262144 connections while their protocol is being detected (a connection leaves the table as soon as its verdict is taken, or after 30 seconds without packets). The size is fixed at compile time; with more connections in detection at the same time, use more queues.
 
 ## IPv6 Support
 
@@ -114,21 +118,17 @@ nEdge Lite supports IPv6 packet inspection alongside IPv4.
 
 ### Enabling IPv6
 
-The sample scripts described in the Quick Start Guide already support IPv6, it can be enabled by adding the -6 parameter.
+The setup scripts described in the Quick Start Guide support IPv6: add the `-6` parameter.
 
-**Load IPv6 Conntrack Module:**
-
-```shell
-sudo modprobe nf_conntrack_ipv6
-```
+IPv6 connection tracking is part of the `nf_conntrack` module (on kernels older than 4.19, load `nf_conntrack_ipv6` first).
 
 **Configure ip6tables:**
 
 ```shell
 sudo ip6tables -t mangle -A PREROUTING -j CONNMARK --restore-mark
-sudo ip6tables -t mangle -A PREROUTING -m mark --mark 2 -j DROP
-sudo ip6tables -t mangle -A PREROUTING -m mark --mark 0 -j NFQUEUE --queue-num 0
-sudo ip6tables -t mangle -A POSTROUTING -j CONNMARK --save-mark
+sudo ip6tables -t mangle -A PREROUTING -m mark --mark 2/0xff -j DROP
+sudo ip6tables -t mangle -A PREROUTING -m mark --mark 0/0xff -j NFQUEUE --queue-num 0
+sudo ip6tables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
 ```
 
 **Start nEdge Lite:**
@@ -143,37 +143,28 @@ sudo nedgelite -q 0 -z tcp://127.0.0.1:1234
 
 - **Flow Export**: IPv6 flows are exported to ntopng like IPv4
 - **Policy Rules**: IP pools can include IPv6 CIDR ranges
-
-## Custom nDPI Configuration
-
-nDPI supports custom protocol definitions through the nDPI API. Refer to the nDPI documentation for details.
-
-### Detection Sensitivity
-
-Some protocols have configurable detection thresholds. These are typically set in nDPI's protocol-specific detection functions.
+- **Shaping**: [Per-user shaping](/shaping.md) treats each IPv6 /64 prefix as one user
+- **Multi-WAN Routing**: IPv4 only
 
 ## Traffic Shaping Integration
 
-While nEdge Lite itself doesn't perform traffic shaping, it can integrate with Linux tc (traffic control).
+nEdge Lite can limit the bandwidth of each user of a policy by itself, with tc or nftables: see [Per-User Shaping](/shaping.md).
 
-### Using CONNMARK for tc
-
-nEdge Lite's CONNMARK values can be used by tc to apply QoS policies:
+To shape by application instead, use the application protocol stored in the connection mark (bits 8–23, see [Connection Marks](/netfilter_setup.md#connection-marks)) or [connection labels](#connection-labels) in your own rules. For example, to put all Netflix traffic (nDPI protocol 133) in a low-priority class, match the protocol bits of the connection mark in nftables and set the tc class of the packets (`meta priority`):
 
 ```shell
-# Create tc classes
-sudo tc qdisc add dev eth0 root handle 1: htb default 30
-sudo tc class add dev eth0 parent 1: classid 1:1 htb rate 100mbit
-sudo tc class add dev eth0 parent 1:1 classid 1:10 htb rate 80mbit
-sudo tc class add dev eth0 parent 1:1 classid 1:20 htb rate 20mbit
+# nftables: classify by the protocol bits of the connection mark
+sudo nft add table inet qos
+sudo nft add chain inet qos post '{ type filter hook postrouting priority mangle + 10; }'
+sudo nft add rule inet qos post 'ct mark and 0x00ffff00 == 0x8500 meta priority set 1:20'
 
-# Use connmark to classify traffic
-sudo tc filter add dev eth0 parent 1: protocol ip prio 1 \
-  handle 1 fw classid 1:10  # High priority (mark=1)
-
-sudo tc filter add dev eth0 parent 1: protocol ip prio 2 \
-  handle 2 fw classid 1:20  # Low priority (mark=2)
+# tc classes on the LAN egress
+sudo tc qdisc add dev eth1 root handle 1: htb default 10
+sudo tc class add dev eth1 parent 1: classid 1:10 htb rate 900mbit
+sudo tc class add dev eth1 parent 1: classid 1:20 htb rate 20mbit
 ```
+
+Check protocol ids with `nedgelite -H`. Do not change the connection mark from your own rules: nEdge Lite and its setup scripts rely on it.
 
 ## Connection Labels
 
@@ -325,7 +316,7 @@ Example (`/etc/nedgelite/labels.conf`):
 
 - Labels are set once per connection, when nDPI detection completes, together with the pass/drop mark. The packets exchanged before that point are not affected by label rules.
 - Labels are independent of the nEdge Lite policies: a connection dropped by a policy is labelled as well, and label rules apply on top of the policy verdict.
-- To enforce traffic with label rules only, simply do not configure drop policies: without `-r` and `-p` nEdge Lite uses a built-in pass-all policy. Connections are still marked as passed once detection completes, which is required to stop sending them to nEdge Lite, so keep the mark rules installed by the setup scripts.
+- To enforce traffic with label rules only, simply do not configure drop policies: the default policy file created at the first start (`/etc/nedgelite/rules.conf`) passes everything. Connections are still marked as passed once detection completes, which is required to stop sending them to nEdge Lite, so keep the mark rules installed by the setup scripts.
 - Only TCP and UDP connections are labelled; broadcast and multicast traffic is skipped.
 - Labels are written to the conntrack entry via netlink, which requires the entry to be already confirmed by the kernel. Flows detected on their very first packet (e.g. short UDP exchanges such as DNS) may therefore remain unlabelled; with `-v` nEdge Lite logs `Unable to set flow label` for them.
 
@@ -352,11 +343,16 @@ sudo ip link set dev eth0.20 up
 **Configure iptables for bridge:**
 
 ```shell
+sudo modprobe br_netfilter
+sudo sysctl -w net.bridge.bridge-nf-call-iptables=1
 sudo iptables -t mangle -A PREROUTING -i br0 -j CONNMARK --restore-mark
-sudo iptables -t mangle -A PREROUTING -i br0 -m mark --mark 0 \
-  -j NFQUEUE --queue-num 0
-sudo iptables -t mangle -A POSTROUTING -o br0 -j CONNMARK --save-mark
+sudo iptables -t mangle -A PREROUTING -i br0 -m mark --mark 2/0xff -j DROP
+sudo iptables -t mangle -A FORWARD -i br0 -m mark --mark 0/0xff \
+  -j NFQUEUE --queue-num 0 --queue-bypass
+sudo iptables -t mangle -A POSTROUTING -o br0 -m connmark --mark 0/0xff -j CONNMARK --save-mark
 ```
+
+`br_netfilter` passes bridged frames through iptables; to also inspect the VLAN-tagged frames of a trunk port bridged as a whole, enable `net.bridge.bridge-nf-filter-vlan-tagged` too.
 
 ## Debugging and Development
 
@@ -373,9 +369,13 @@ sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -v
 Enable core dumps for debugging crashes:
 
 ```shell
-ulimit -c unlimited
 sudo sysctl -w kernel.core_pattern=/tmp/core-%e-%p-%t
+# In a root shell (the limit applies to the shell and the programs it starts)
+ulimit -c unlimited
+nedgelite -q 0 -v
 ```
+
+With systemd, set `LimitCORE=infinity` in a drop-in of `nedgelite.service` instead (or use `coredumpctl`, if `systemd-coredump` is installed).
 
 ### Running Under Debugger
 
@@ -388,7 +388,7 @@ sudo gdb --args nedgelite -q 0 -z tcp://127.0.0.1:1234 -v
 Capture packets for offline analysis:
 
 ```shell
-# Capture packets going to NFQUEUE
+# Capture the traffic of an inspected interface
 sudo tcpdump -i eth0 -w /tmp/capture.pcap
 
 # Analyze with Wireshark or tcpdump
@@ -400,9 +400,9 @@ tcpdump -r /tmp/capture.pcap -n
 1.  **Use Multiple Queues**: Distribute load across CPU cores
 2.  **Monitor Performance**: Watch CPU, memory, and queue depth
 3.  **Tune Update Interval**: Balance real-time visibility with performance
-4.  **Enable Queue Bypass**: Prevent packet loss if nEdge Lite crashes
+4.  **Keep Queue Bypass**: The setup scripts use `--queue-bypass`, so traffic passes uninspected instead of being blocked while nEdge Lite is not running
 5.  **Regular Maintenance**: Update nDPI for new protocols
-6.  **Backup Policies**: Keep policy files under version control
+6.  **Backup Policies**: Keep a copy of the policy file under version control (it is rewritten by `PUT /api/v1/config` and, with `-p`, by ntopng pushes)
 7.  **Test Changes**: Verify policy changes in a test environment first
 8.  **Monitor Dropped Flows**: Ensure legitimate traffic isn't blocked
 9.  **Plan Capacity**: Size hardware for peak traffic loads
@@ -410,5 +410,4 @@ tcpdump -r /tmp/capture.pcap -n
 ## Next Steps
 
 - Review [Troubleshooting](/troubleshooting.md) for common issues
-- Learn about architecture for technical details
 - Explore [Configuration](/configuration.md) for all available options

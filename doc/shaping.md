@@ -1,0 +1,125 @@
+---
+title: "Per-User Shaping"
+description: "Limit the download and upload rate of every user of a policy: one limit per IP address, applied with Linux tc or nftables."
+outline: [2, 3]
+---
+# Per-User Shaping
+
+nEdge Lite can limit the bandwidth of each **user** of a policy: every IPv4 address (or IPv6 /64 prefix) of the pools using that policy gets its own download and upload limit. For example, with a limit of 5 Mbit/s on the *Students* policy, every student's device can download at 5 Mbit/s, however many students are online.
+
+The limits are written in the policy file, next to the markers. nEdge Lite works out the users and runs a **hook script** that programs the Linux datapath (tc or nftables). Shaping is keyed by IP address in the kernel, so it applies to every packet of a user, from the first one, whatever the application.
+
+## Enabling Shaping
+
+Shaping is enabled by choosing a hook script with `--shaper-hook`. Two scripts are provided:
+
+| Script | How | Notes |
+|--------|-----|-------|
+| `/usr/share/nedgelite/scripts/shaper/shaper-htb.sh` | tc HTB, one class per user | **Recommended.** Real shaping: packets over the rate are queued, not dropped, and connections of the same user share the rate fairly |
+| `/usr/share/nedgelite/scripts/shaper/shaper-meter-nft.sh` | nftables meters (policing) | No tc needed. Packets over the rate are dropped, so TCP stays somewhat below the limit and short bursts can exceed it |
+
+In `/etc/nedgelite/nedgelite.conf`:
+
+```text
+--lan=eth1
+--wan=eth2
+--shaper-hook=/usr/share/nedgelite/scripts/shaper/shaper-htb.sh
+```
+
+The script receives `--lan` and `--wan` and uses them to find the interfaces to shape, so set them even when not using systemd. Without `--shaper-hook`, the `shaping` keys of the policy file are ignored.
+
+The HTB script needs `tc` with the `flower` classifier and, in router and single-interface mode, the `ifb` kernel module. The meter script needs `nft`.
+
+## Policy Configuration
+
+Add a `shaping` key to a policy:
+
+```json
+{"policy": {"id": 2, "root": 0, "name": "Students", "default_marker": "pass",
+            "markers": {"categories": {"Game": "drop"}},
+            "shaping": {"per_user": {"down_kbps": 5000, "up_kbps": 1000}}}}
+{"pool": {"id": 11, "name": "Students", "ip": ["10.0.2.0/23"]}, "policy": {"id": 2}}
+```
+
+**Fields**:
+
+- `down_kbps`: download limit of each user, in kbit/s (traffic towards the user).
+- `up_kbps`: upload limit of each user, in kbit/s (traffic from the user).
+
+Each value ranges from 0 to 100000000 (100 Gbit/s); `0` (or a missing key) means no limit in that direction.
+
+**Inheritance**: a policy without a `shaping` key uses the one of its nearest parent (`root`) that has one. To remove an inherited limit, give the child an empty object: `"shaping": {}`.
+
+**Users**:
+
+- A user is an **IPv4 address**, or an **IPv6 /64 prefix** (so that the temporary privacy addresses of a device share one limit).
+- Every address inside a CIDR member is a separate user: with the pool above, `10.0.2.7` and `10.0.2.8` get 5 Mbit/s each.
+- Users inside CIDR members are created when they open their first connection and removed after `--shaper-idle-timeout` seconds without connections (default 600). Single-address members are users at once.
+- Up to 60000 users can be shaped at the same time.
+- **MAC members are not shaped.** Shaping is applied by IP address in the kernel. nEdge Lite logs a warning when a pool with MAC members uses a shaped policy, for example: `line 12: pool 3: policy 2 has per-user shaping, but MAC members are not shaped (IP members only)`. Add the devices' IP addresses (or the runtime members of the [REST API](/rest_api.md)) to shape them.
+- An address belongs to one pool, and the most specific member wins: `10.0.2.99` in a *Teachers* pool is shaped with the *Teachers* policy even if `10.0.2.0/23` is in the *Students* pool.
+
+Changes to the policy file (SIGHUP, ntopng push, REST) are applied at once: rates are updated in place, users are added or removed, and live connections follow the new limits immediately.
+
+## Where Traffic Is Shaped
+
+The script finds the mode from `--lan` and `--wan`:
+
+| Mode | `--lan` / `--wan` | Download (to the user) | Upload (from the user) |
+|------|-------------------|------------------------|------------------------|
+| Bridge | both, ports of the same bridge | LAN port egress | WAN port egress |
+| Router | both, routed interfaces (one or more WANs) | LAN egress | IFB `nl-ifb0`, fed by the LAN ingress |
+| Single interface | `--wan` only | interface egress | IFB `nl-ifb0`, fed by the interface ingress |
+
+In router mode the upload is shaped once, on the LAN side, so a user whose connections are balanced over several WANs still gets one limit (see [Multi-WAN Routing](/multiwan.md)).
+
+**Single interface mode**: the users are the remote peers of the host (for example, the clients of a server), and their download is the traffic the host sends them. A member that is an IPv4 address of the host itself is shaped the other way round: its download is the traffic the host receives. When both ends of a connection are users, the remote peer's limit applies.
+
+With the meter script, the rules are in the nftables table `inet nedgelite_shaper`, on the `forward` hook (input and output hooks in single interface mode).
+
+## Checking Shaping
+
+nEdge Lite logs the hook calls:
+
+```text
+Shaper hook /usr/share/nedgelite/scripts/shaper/shaper-htb.sh [LAN: eth1][WAN: eth2]
+Shaper synced [policies: 2][members: 3][users: 1]
+```
+
+Show the classes and their counters (HTB script, router mode):
+
+```shell
+tc -s class show dev eth1       # download
+tc -s class show dev nl-ifb0    # upload
+```
+
+The current users are listed in `/run/nedgelite/shaper.state` (`user <id> <policy> <address> <down> <up>` lines). For a single address, [`GET /api/v1/lookup/{ip}`](/rest_api.md#get-lookup-ip) returns the limit that applies to it.
+
+If a script call fails, nEdge Lite logs the error and rebuilds the whole shaping configuration every 10 seconds until it succeeds.
+
+## Notes
+
+- The shaping configuration stays in place when nEdge Lite stops, so the limits keep working across a restart. To remove it: `/usr/share/nedgelite/scripts/shaper/shaper-htb.sh stop` (with `NEDGELITE_LAN` and `NEDGELITE_WAN` set as `--lan` / `--wan`).
+- Shaping does not depend on the application: to limit an application rather than a user, drop it with a marker or use [connection labels](/advanced.md#connection-labels) with your own tc rules.
+- Flow offloading must stay disabled; hardware offload bypasses tc as well.
+
+## Writing Your Own Hook
+
+The hook is any executable. nEdge Lite runs it as `<hook> <event> [args]`, waits for it (10 s timeout) and treats a non-zero exit status as a failure. Environment: `NEDGELITE_LAN`, `NEDGELITE_WAN`, `NEDGELITE_SHAPER_STATE` (the state file path).
+
+| Event | Arguments | Meaning |
+|-------|-----------|---------|
+| `init` | | create qdiscs/tables (startup) |
+| `sync` | `<state file>` | rebuild everything from the state file |
+| `policy-set` | `<policy_id> <down_kbps> <up_kbps>` | shaped policy created or changed |
+| `policy-del` | `<policy_id>` | policy no longer shaped |
+| `member-add` / `member-del` | `<policy_id> <ip or network/bits>` | IP member of a shaped policy |
+| `user-set` | `<user_id> <policy_id> <user> <down_kbps> <up_kbps>` | user created or its rates changed |
+| `user-del` | `<user_id> <user>` | user removed |
+
+User ids (1–60000) are assigned by nEdge Lite, so the hook keeps no state. The state file has one line per object: `policy <id> <down> <up>`, `member <policy_id> <member>`, `user <user_id> <policy_id> <user> <down> <up>`.
+
+## Next Steps
+
+- Route users over several WANs with [Multi-WAN Routing](/multiwan.md)
+- Add and remove users at runtime with the [REST API](/rest_api.md)

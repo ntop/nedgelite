@@ -60,7 +60,12 @@ After installing nEdge Lite, perform these configuration steps:
 
     # For single interface mode
     sudo /usr/share/nedgelite/scripts/default_setup.sh eth0
+
+    # For router mode (one LAN, one or more WANs)
+    sudo /usr/share/nedgelite/scripts/bridge_setup_nft.sh lan0 wan0,wan1 --router
     ```
+
+    With systemd, set `--lan`, `--wan` (and `--router`) in `/etc/nedgelite/nedgelite.conf` instead: the service runs the right script at every start.
 
 3.  **Install License**
 
@@ -79,13 +84,14 @@ After installing nEdge Lite, perform these configuration steps:
     sudo nedgelite -q 0 -v
     ```
 
-    Press Ctrl+C to stop. You should see nEdge Lite start successfully.
+    Press Ctrl+C to stop. You should see nEdge Lite start successfully. At the first start it creates the policy file `/etc/nedgelite/rules.conf` with a pass-all policy (see [Policy Rules](/policies.md)).
 
 ## Next Steps
 
 - **Quick Start**: Follow the [Quick Start Guide](/quick_start.md) guide for your first deployment
 - **Netfilter Setup**: Configure netfilter rules in [Netfilter Setup](/netfilter_setup.md)
 - **ntopng Integration**: Set up ntopng integration in [ntopng Integration](/ntopng_integration.md)
+- **Shaping, Multi-WAN, Web UI, REST API**: See [Per-User Shaping](/shaping.md), [Multi-WAN Routing](/multiwan.md), [Web UI](/web_ui.md) and [REST API](/rest_api.md)
 
 ## Uninstallation
 

@@ -106,6 +106,10 @@ sudo nedgelite -q 0 -z tcp://ntopng-host:5556 -p tcp://ntopng-host:5557
 3.  Create or modify policies
 4.  Changes are automatically pushed to nEdge Lite
 
+Pushed policies are validated and **written to the nEdge Lite policy file** (`-r`, default `/etc/nedgelite/rules.conf`), so they stay in force after a restart even if ntopng is not reachable. The push replaces the pools and policies of the file; the per-user shaping (`shaping`) and WAN selection (`routing_policy`) keys of the policies with the same id, the multi-WAN routing objects and the GeoIP databases (`geoip`), are kept from the current file when the push does not include them. A push with errors is rejected and the file is left unchanged (see [Validation](/policies.md#validation)).
+
+Live connections affected by the change are handled as selected with `--reeval` (see [Existing Connections](/policies.md#existing-connections)).
+
 ### Managing Policies via ntopng
 
 **Creating a Pool:**
@@ -362,13 +366,9 @@ sudo netstat -tn | grep 1234
     sudo netstat -tnlp | grep 5557
     ```
 
-3.  **Restart nEdge Lite after policy changes:**
+3.  **Check the nEdge Lite log:**
 
-    If using static files, send SIGHUP:
-
-    ```shell
-    sudo kill -HUP $(pidof nedgelite)
-    ```
+    `Policy push written to /etc/nedgelite/rules.conf` means the push was applied; `Invalid policy push: rejected` is followed by the errors found in it.
 
 ### High Latency or Packet Loss
 

@@ -28,6 +28,22 @@
      "link": "/policies"
     },
     {
+     "text": "Per-User Shaping",
+     "link": "/shaping"
+    },
+    {
+     "text": "Multi-WAN Routing",
+     "link": "/multiwan"
+    },
+    {
+     "text": "REST API",
+     "link": "/rest_api"
+    },
+    {
+     "text": "Web UI",
+     "link": "/web_ui"
+    },
+    {
      "text": "ntopng Integration",
      "link": "/ntopng_integration"
     },

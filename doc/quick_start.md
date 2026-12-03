@@ -33,9 +33,11 @@ Replace `eth0` with your actual interface name. This script configures iptables 
 **What this does:**
 
 - Configures iptables mangle table for CONNMARK save/restore
-- Routes unmarked packets (mark=0) to NFQUEUE 0
-- Drops packets marked with mark=2
-- Allows packets marked with mark=1
+- Routes undecided connections (verdict 0) to NFQUEUE 0
+- Drops connections with verdict 2
+- Lets connections with verdict 1 through without inspecting them again
+
+The verdict is the lowest byte of the connection mark (see [Connection Marks](/netfilter_setup.md#connection-marks)).
 
 ### Step 2: Start ntopng
 
@@ -132,11 +134,11 @@ Traffic should flow through the bridge and be inspected by nEdge Lite.
 
 ## Using Policy Files
 
-Instead of relying on ntopng for policies, you can use a static JSON policy file.
+Instead of relying on ntopng for policies, you can write the policy file yourself. nEdge Lite reads it from `/etc/nedgelite/rules.conf` by default (created with a pass-all policy at the first start), or from the path given with `-r`.
 
 ### Step 1: Create a Policy File
 
-Create `/etc/nedgelite/policy.json`:
+Create `/etc/nedgelite/rules.conf`:
 
 ```json
 {
@@ -176,12 +178,12 @@ This policy blocks Facebook, YouTube, BitTorrent, and entire categories like Soc
 ### Step 2: Start nEdge Lite with Policy File
 
 ```shell
-sudo nedgelite -q 0 -r /etc/nedgelite/policy.json -z tcp://127.0.0.1:1234 -v
+sudo nedgelite -q 0 -r /etc/nedgelite/rules.conf -z tcp://127.0.0.1:1234 -v
 ```
 
 **Command breakdown:**
 
-- `-r /etc/nedgelite/policy.json`: Load policy rules from this file
+- `-r /etc/nedgelite/rules.conf`: Load policy rules from this file (the default path, shown for clarity)
 - Other options remain the same
 
 ### Step 3: Test Policy Enforcement
@@ -237,11 +239,11 @@ sudo nedgelite -q 0 -z tcp://127.0.0.1:5556 -p tcp://127.0.0.1:5557 -v
 1.  Open ntopng web interface: <http://localhost:3000>
 2.  Navigate to the Policies section
 3.  Create or modify policies
-4.  nEdge Lite will automatically receive and apply the updates
+4.  nEdge Lite will automatically receive and apply the updates, and write them to its policy file (`/etc/nedgelite/rules.conf`), so they are still in force after a restart
 
 ## Reloading Policies
 
-If using a static policy file (`-r` option), you can reload the policy without restarting:
+After editing the policy file, you can reload it without restarting:
 
 ```shell
 # Find the PID
@@ -251,7 +253,7 @@ ps aux | grep nedgelite
 sudo kill -HUP <PID>
 ```
 
-nEdge Lite will reload the policy file and apply the new rules.
+nEdge Lite will reload the policy file and apply the new rules. If the file has errors, they are logged with their line numbers and the running policies are kept. Live connections affected by the change are deleted and inspected again (see [Existing Connections](/policies.md#existing-connections)).
 
 If you are configuring policies via ntopng instead, they are automatically reloaded when changing the policy in ntopng.
 
