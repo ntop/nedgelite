@@ -1026,6 +1026,34 @@
         }
       }
     },
+    "/stats": {
+      "get": {
+        "tags": [
+          "Status"
+        ],
+        "summary": "Traffic and queue statistics",
+        "operationId": "getStats",
+        "description": "Average traffic and active connections from the connection tracking table, packets and verdicts of the queues, kernel queue drops, and the samples of the last 10 minutes (every 5 seconds).",
+        "responses": {
+          "200": {
+            "description": "Statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/lookup/{ip}": {
       "get": {
         "tags": [
@@ -2014,7 +2042,7 @@
             "enum": [
               "bridge",
               "router",
-              "single_nic",
+              "host",
               "unknown"
             ],
             "description": "From the netfilter hook of the queued packets"
@@ -2388,6 +2416,300 @@
             "type": "boolean",
             "description": "false: no user exists yet (create one with nedgelite --add-user)"
           }
+        }
+      },
+      "Stats": {
+        "type": "object",
+        "required": [
+          "time",
+          "interval",
+          "traffic",
+          "queues",
+          "per_queue",
+          "history"
+        ],
+        "properties": {
+          "time": {
+            "type": "integer",
+            "description": "Time of the reply (epoch)"
+          },
+          "interval": {
+            "type": "integer",
+            "description": "Seconds between two samples (rates are averages over it)"
+          },
+          "traffic": {
+            "type": "object",
+            "description": "Traffic of all the connections, from the periodic dumps of the connection tracking table (includes the connections decided and handled by the kernel). Connections that start and end between two dumps are not counted",
+            "required": [
+              "bps",
+              "pps",
+              "bytes",
+              "packets",
+              "active_connections",
+              "updated"
+            ],
+            "properties": {
+              "bps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Average bits per second between the last two dumps, null until known"
+              },
+              "pps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Average packets per second between the last two dumps, null until known"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bytes since start (both directions)"
+              },
+              "packets": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Packets since start (both directions)"
+              },
+              "active_connections": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Live connections in the connection tracking table at the last dump, null until the first dump"
+              },
+              "updated": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Time of the last dump (epoch), null until the first one"
+              }
+            }
+          },
+          "queues": {
+            "type": "object",
+            "required": [
+              "packets",
+              "bytes",
+              "pps",
+              "passed",
+              "dropped",
+              "inspecting",
+              "kernel_dropped",
+              "user_dropped"
+            ],
+            "properties": {
+              "packets": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Packets received from the queue(s) since start"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bytes of those packets (IP header included)"
+              },
+              "pps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Packets per second received from the queue(s) over the last interval, null until known"
+              },
+              "passed": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Connections decided with a pass verdict since start"
+              },
+              "dropped": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Connections decided with a drop verdict since start"
+              },
+              "inspecting": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Connections being inspected now (detection in progress)"
+              },
+              "kernel_dropped": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Packets dropped by the kernel because the queue was full (nfnetlink_queue queue_dropped)"
+              },
+              "user_dropped": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Packets the kernel could not deliver to nEdge Lite (nfnetlink_queue user_dropped)"
+              }
+            },
+            "description": "Packets handled by nEdge Lite: totals of all the queues"
+          },
+          "per_queue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "packets",
+                "bytes",
+                "pps",
+                "passed",
+                "dropped",
+                "inspecting",
+                "kernel_dropped",
+                "user_dropped"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Queue id"
+                },
+                "packets": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Packets received from the queue(s) since start"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Bytes of those packets (IP header included)"
+                },
+                "pps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Packets per second received from the queue(s) over the last interval, null until known"
+                },
+                "passed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Connections decided with a pass verdict since start"
+                },
+                "dropped": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Connections decided with a drop verdict since start"
+                },
+                "inspecting": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Connections being inspected now (detection in progress)"
+                },
+                "kernel_dropped": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Packets dropped by the kernel because the queue was full (nfnetlink_queue queue_dropped)"
+                },
+                "user_dropped": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Packets the kernel could not deliver to nEdge Lite (nfnetlink_queue user_dropped)"
+                }
+              }
+            }
+          },
+          "history": {
+            "type": "array",
+            "description": "Samples of the last 10 minutes, oldest first",
+            "items": {
+              "type": "object",
+              "required": [
+                "time",
+                "bps",
+                "pps",
+                "queue_pps",
+                "active_connections"
+              ],
+              "properties": {
+                "time": {
+                  "type": "integer"
+                },
+                "bps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Traffic bits per second"
+                },
+                "pps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Traffic packets per second"
+                },
+                "queue_pps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Packets per second received from the queues"
+                },
+                "active_connections": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Live connections"
+                }
+              }
+            }
+          }
+        },
+        "example": {
+          "time": 1764864000,
+          "interval": 5,
+          "traffic": {
+            "bps": 48211000,
+            "pps": 5120,
+            "bytes": 9123456789,
+            "packets": 10234567,
+            "active_connections": 1834,
+            "updated": 1764863998
+          },
+          "queues": {
+            "packets": 412345,
+            "bytes": 98765432,
+            "pps": 310,
+            "passed": 20311,
+            "dropped": 874,
+            "inspecting": 42,
+            "kernel_dropped": 0,
+            "user_dropped": 0
+          },
+          "per_queue": [
+            {
+              "id": 0,
+              "packets": 412345,
+              "bytes": 98765432,
+              "pps": 310,
+              "passed": 20311,
+              "dropped": 874,
+              "inspecting": 42,
+              "kernel_dropped": 0,
+              "user_dropped": 0
+            }
+          ],
+          "history": [
+            {
+              "time": 1764863995,
+              "bps": 48211000,
+              "pps": 5120,
+              "queue_pps": 310,
+              "active_connections": 1834
+            }
+          ]
         }
       }
     },

@@ -1,11 +1,11 @@
 ---
-title: "Netfilter Setup"
-description: "nEdge Lite relies on Linux netfilter (iptables) to intercept packets for inspection. This section explains how to configure netfilter for different deploymen..."
+title: "Custom Netfilter Setup"
+description: "How nEdge Lite receives packets from netfilter: the rules installed by the setup scripts in each mode, and how to write your own iptables or nftables rules."
 outline: [2, 3]
 ---
-# Netfilter Setup
+# Custom Netfilter Setup
 
-nEdge Lite relies on Linux netfilter (iptables) to intercept packets for inspection. This section explains how to configure netfilter for different deployment scenarios, however reading this section is usually not required when using the provided scripts as explained in the Quick Start Guide section.
+nEdge Lite inspects the packets that netfilter rules send to an NFQUEUE. With the systemd service you do not need to write these rules: the service runs the setup script of the [mode](/modes.md) at every start. Read this page to understand what the scripts install, to run them by hand, or to write your own rules, for example to fit nEdge Lite into an existing firewall.
 
 ## Understanding NFQUEUE
 
@@ -18,7 +18,7 @@ NFQUEUE is a netfilter target that queues packets to userspace applications for 
 
 ### Key Concepts
 
-**Queue ID**: Each NFQUEUE has a numeric ID (0-65535). nEdge Lite listens on specific queue IDs specified with the `-q` option.
+**Queue ID**: Each NFQUEUE has a numeric ID (0-65535). nEdge Lite listens on the queue IDs given with `-q` (`--queue-id`).
 
 **Connection Marking (CONNMARK)**: Instead of marking individual packets, nEdge Lite marks entire connections using conntrack. This ensures all packets in a connection follow the same policy.
 
@@ -44,29 +44,20 @@ nEdge Lite stores three fields in the 32-bit mark:
 
 Rules that test the verdict must therefore mask the mark: iptables `-m mark --mark 2/0xff`, nftables `meta mark and 0xff == 2`. `conntrack -L` prints the mark in decimal: the verdict is the mark modulo 256, the protocol id is `(mark >> 8) & 0xffff`. For example `mark=30466` is `0x7702`: protocol 119 (Facebook), verdict 2 (drop).
 
-## Setup Scripts
+## The Setup Scripts
 
-nEdge Lite includes setup scripts for common deployment scenarios.
+The scripts are in `/usr/share/nedgelite/scripts`. The service chooses and runs one of them from `nedgelite.conf` (see [How a Mode Is Set Up](/modes.md#how-a-mode-is-set-up)); you can also run them by hand. They all accept:
 
-### Single Interface Mode
+| Option | Meaning |
+|--------|---------|
+| `-6`, `--ipv6` | Also install the IPv6 rules |
+| `-q`, `--queue <first>[:<num>]` | Queue(s), in the syntax of nEdge Lite's `-q`. Default `0`. `0:4` balances the connections over queues 0–3 (iptables `--queue-balance 0:3`, nftables `queue num 0-3`) |
 
-Use this mode when protecting traffic on a single network interface (e.g., protecting local services or gateway traffic).
+Every script first removes the rules installed before by any of them, so running another script switches mode cleanly. The iptables rules are tagged with the comment `nedgelite`; the nftables rules are in the tables `ip nedgelite` and `ip6 nedgelite`.
 
-**Script**: `/usr/share/nedgelite/scripts/default_setup.sh`
+### Host Mode
 
-**Usage**:
-
-```shell
-sudo /usr/share/nedgelite/scripts/default_setup.sh <interface>
-```
-
-**Example**:
-
-```shell
-sudo /usr/share/nedgelite/scripts/default_setup.sh eth0
-```
-
-**What it does** (main rules):
+`default_setup.sh <interface> [-6] [-q <queues>]` ([Host Mode](/host_mode.md)): only the traffic to and from this host on `<interface>` is inspected.
 
 ```bash
 # Restore the connection mark on incoming and locally generated packets
@@ -85,65 +76,36 @@ iptables -A OUTPUT -o eth0 -m mark --mark 0/0xff -j NFQUEUE --queue-num 0 --queu
 iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
 ```
 
-Add `-6` to install the same rules for IPv6. [Per-user shaping](/shaping.md) works in this mode too (the users are the remote peers of the host); multi-WAN routing does not.
+At its first run (no nEdge Lite rule installed yet) the script flushes the filter and mangle tables, so that the queue rules come first in INPUT and OUTPUT. `default_setup_nft.sh` is the nftables version, used on OpenWrt.
 
 ### Bridge Mode
 
-Use this mode for transparent inspection between two network segments (e.g., LAN and WAN).
-
-**Script**: `/usr/share/nedgelite/scripts/bridge_setup.sh`
-
-**Usage**:
-
-```shell
-sudo /usr/share/nedgelite/scripts/bridge_setup.sh <lan_interface> <wan_interface>
-```
-
-**Example**:
-
-```shell
-sudo /usr/share/nedgelite/scripts/bridge_setup.sh eth0 eth1
-```
-
-**What it does**:
+`bridge_setup.sh <lan_interface> <wan_interface> [-6] [-q <queues>]` ([Bridge Mode](/bridge_mode.md)): the two interfaces are bridged and the bridged traffic is inspected.
 
 ```bash
-# Create bridge
+# Create the bridge (an existing br0 is reused)
 ip link add name br0 type bridge
 ip link set dev $LAN_IF master br0
 ip link set dev $WAN_IF master br0
 ip link set dev br0 up
-ip link set dev $LAN_IF up
-ip link set dev $WAN_IF up
 
-# Enable bridge netfilter
+# Pass the bridged frames through iptables
 modprobe br_netfilter
-echo 1 > /proc/sys/net/bridge/bridge-nf-call-iptables
 
-# Configure iptables for bridge (main rules)
+# Mark and queue rules (main rules)
 iptables -t mangle -A PREROUTING -j CONNMARK --restore-mark
 iptables -t mangle -A PREROUTING -m mark --mark 2/0xff -j DROP
 iptables -t mangle -A FORWARD -m mark ! --mark 0/0xff -j RETURN
-iptables -t mangle -A FORWARD -j NFQUEUE --queue-num 0 --queue-bypass -m physdev --physdev-in $LAN_IF
-iptables -t mangle -A FORWARD -j NFQUEUE --queue-num 0 --queue-bypass -m physdev --physdev-in $WAN_IF
+iptables -t mangle -A FORWARD -m physdev --physdev-in $LAN_IF -j NFQUEUE --queue-num 0 --queue-bypass
+iptables -t mangle -A FORWARD -m physdev --physdev-in $WAN_IF -j NFQUEUE --queue-num 0 --queue-bypass
 iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
 ```
 
-**Warning**: the script flushes all iptables tables.
+**Warning**: the script flushes all the iptables tables and resets the connection tracking table. Without `--router`, `bridge_setup_nft.sh` sets up the same bridge with nftables (used on OpenWrt).
 
 ### Router Mode
 
-Use this mode on a Linux router (a LAN interface and one or more WAN interfaces, with NAT), for example with [Multi-WAN Routing](/multiwan.md).
-
-**Script**: `/usr/share/nedgelite/scripts/bridge_setup_nft.sh` (nftables)
-
-**Usage**:
-
-```shell
-sudo /usr/share/nedgelite/scripts/bridge_setup_nft.sh <lan_interface> <wan_interface>[,<wan_interface>...] --router
-```
-
-**What it does** (table `ip nedgelite`):
+`bridge_setup_nft.sh <lan_interface> <wan_interface>[,<wan_interface>...] --router [-6] [-q <queues>]` ([Router Mode](/router_mode.md)): the traffic routed between the LAN and the WANs is inspected. No bridge is created. The rules, in the table `ip nedgelite`:
 
 ```text
 chain mangle_pre  (prerouting, priority mangle)
@@ -156,89 +118,54 @@ chain mangle_post (postrouting, priority mangle)
   ct mark and 0xff == 0 ct mark set mark    # save the mark while undecided
 ```
 
-Packets are queued in PREROUTING, before the routing decision, so that the routing id set by nEdge Lite selects the WAN. With systemd, add `--router` to `/etc/nedgelite/nedgelite.conf`. Without `--router`, the same script sets up a bridge with nftables (used on OpenWrt).
+Packets are queued in PREROUTING, before the routing decision, so that the routing id set by nEdge Lite selects the WAN. The script resets the connection tracking table, and refuses to run when flow offloading is enabled: offloaded connections skip netfilter and would never be inspected or dropped.
 
-The nftables scripts refuse to run when flow offloading is enabled: offloaded connections skip netfilter and would never be inspected or dropped.
-
-**Bridge with VLANs**:
-
-If using VLAN trunking, you can create VLAN subinterfaces on the bridge:
+### Removing the Rules
 
 ```shell
-# Add VLAN 10
-ip link add link br0 name br0.10 type vlan id 10
-ip link set dev br0.10 up
-ip addr add 192.168.10.1/24 dev br0.10
+sudo /usr/share/nedgelite/scripts/remove_setup.sh
 ```
 
-## Manual Configuration
+removes the rules of all the setup scripts (iptables rules tagged `nedgelite`, nftables tables `ip nedgelite` and `ip6 nedgelite`) and nothing else. Add `--bridge` to also delete the bridge created by `bridge_setup.sh` (`br0`) or `bridge_setup_nft.sh` (`br-nedgelite`). Without the rules, traffic is no longer inspected and connections dropped so far are let through.
 
-For custom deployments, you can manually configure iptables.
+## Writing Your Own Rules
 
-### Basic Manual Setup
+Any set of rules works as long as it follows the [packet flow](#key-concepts) above: restore the mark, drop verdict 2, queue the packets of undecided connections, save the mark while the connection is undecided.
+
+To run the service with your own rules, leave `--lan` and `--wan` out of `nedgelite.conf`: the service then runs no setup script. Load your rules before nEdge Lite starts, for example from `/etc/nedgelite/pre` (see [Managing the Service](/service.md#what-the-service-does-at-start)). Note that the shaping scripts find the interfaces to shape from `--lan` and `--wan`, so [per-user shaping](/shaping.md) needs a custom hook in that case.
+
+### Basic Rules
+
+A minimal set, inspecting all the traffic in PREROUTING (for example on a router):
 
 ```shell
-# Enable conntrack features
-sudo sysctl -w net.netfilter.nf_conntrack_acct=1
-sudo sysctl -w net.netfilter.nf_conntrack_timestamp=1
-
-# Configure iptables (example for FORWARD chain)
 sudo iptables -t mangle -A PREROUTING -j CONNMARK --restore-mark
 sudo iptables -t mangle -A PREROUTING -m mark --mark 2/0xff -j DROP
 sudo iptables -t mangle -A PREROUTING -m mark --mark 0/0xff -j NFQUEUE --queue-num 0 --queue-bypass
 sudo iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
 ```
 
-**Important Options**:
+- `--restore-mark` copies the connection mark to the packet mark.
+- `--save-mark` copies the packet mark to the connection. The `-m connmark --mark 0/0xff` condition saves it only while the connection is undecided, so that a policy re-evaluation is not overwritten by packets already in flight.
+- `--queue-num 0` must match nEdge Lite's `-q`.
+- `--queue-bypass` lets the packets through while nEdge Lite is not running.
 
-- `--restore-mark`: Copies conntrack mark to packet mark
-- `--save-mark`: Copies packet mark back to conntrack. The `-m connmark --mark 0/0xff` condition saves it only while the connection is undecided, so that a policy re-evaluation is not overwritten by packets already in flight
-- `--queue-num 0`: Specifies NFQUEUE ID (must match nEdge Lite's `-q` option)
-- `--queue-bypass`: If nEdge Lite is not running, packets pass through (optional, but recommended for testing)
+On a router, exclude the traffic addressed to the router itself before the NFQUEUE rule if it must not be inspected (`-m addrtype --dst-type LOCAL -j RETURN`), and configure NAT separately. For multi-WAN routing use the router mode script.
 
-### Multiple Queue Configuration
+### Multiple Queues
 
-For load balancing across CPU cores, use multiple queues:
-
-```shell
-# Configure 4 queues (0-3)
-sudo iptables -t mangle -A PREROUTING -j CONNMARK --restore-mark
-sudo iptables -t mangle -A PREROUTING -m mark --mark 2/0xff -j DROP
-sudo iptables -t mangle -A PREROUTING -m mark --mark 0/0xff -j NFQUEUE --queue-balance 0:3 --queue-cpu-fanout
-sudo iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
-```
-
-Then start nEdge Lite with:
+Balance the connections over several queues with `--queue-balance` (first and last queue), and start nEdge Lite with the same queues (first queue and number of queues):
 
 ```shell
-sudo nedgelite -q 0:4 -z tcp://127.0.0.1:1234
+sudo iptables -t mangle -A PREROUTING -m mark --mark 0/0xff -j NFQUEUE --queue-balance 0:3 --queue-bypass
+sudo nedgelite -q 0:4
 ```
 
-**Options explained**:
+`--queue-balance` keeps all the packets of a connection on the same queue. See [Performance Tuning](/performance.md#multiple-queues).
 
-- `--queue-balance 0:3`: Distribute packets across queues 0-3
-- `--queue-cpu-fanout`: Pin queues to CPU cores for better performance
+### IPv6
 
-### IPv6 Support
-
-To filter IPv6 traffic, add corresponding ip6tables rules:
-
-```shell
-# Enable IPv6 conntrack
-sudo modprobe nf_conntrack_ipv6
-
-# Configure ip6tables
-sudo ip6tables -t mangle -A PREROUTING -j CONNMARK --restore-mark
-sudo ip6tables -t mangle -A PREROUTING -m mark --mark 2/0xff -j DROP
-sudo ip6tables -t mangle -A PREROUTING -m mark --mark 0/0xff -j NFQUEUE --queue-num 0
-sudo ip6tables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
-```
-
-## Advanced Scenarios
-
-### Routers with iptables
-
-The rules above in PREROUTING also work on a router, with NAT configured separately (`iptables -t nat -A POSTROUTING -o wan0 -j MASQUERADE`). Exclude traffic addressed to the router itself before the NFQUEUE rule if it must not be inspected (`-m addrtype --dst-type LOCAL -j RETURN`). For multi-WAN routing use the [Router Mode](#router-mode) script.
+Add the same rules with `ip6tables`. IPv6 connection tracking is part of the `nf_conntrack` module (on kernels older than 4.19, load `nf_conntrack_ipv6` first). nEdge Lite handles IPv4 and IPv6 without options.
 
 ### Interface-Specific Filtering
 
@@ -276,6 +203,27 @@ sudo iptables -t mangle -A PREROUTING -s 192.168.1.0/24 -m mark --mark 0/0xff -j
 sudo iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
 ```
 
+### VLANs
+
+nEdge Lite works with VLAN-tagged traffic in bridge mode. To bridge VLAN subinterfaces:
+
+```shell
+sudo ip link add name br0 type bridge
+sudo ip link set dev br0 up
+sudo ip link add link eth0 name eth0.10 type vlan id 10
+sudo ip link add link eth0 name eth0.20 type vlan id 20
+sudo ip link set dev eth0.10 master br0
+sudo ip link set dev eth0.20 master br0
+sudo ip link set dev eth0.10 up
+sudo ip link set dev eth0.20 up
+```
+
+`br_netfilter` passes bridged frames through iptables. To also inspect the VLAN-tagged frames of a trunk port bridged as a whole, enable `net.bridge.bridge-nf-filter-vlan-tagged`:
+
+```shell
+sudo sysctl -w net.bridge.bridge-nf-filter-vlan-tagged=1
+```
+
 ## Viewing and Debugging
 
 ### View Current Rules
@@ -311,76 +259,4 @@ sudo conntrack -L -o labels
 sudo conntrack -S
 ```
 
-### Clearing Rules
-
-To remove all iptables rules:
-
-```shell
-# Flush all chains
-sudo iptables -t mangle -F
-
-# Delete custom chains
-sudo iptables -t mangle -X
-
-# Reset policies to ACCEPT
-sudo iptables -t mangle -P PREROUTING ACCEPT
-sudo iptables -t mangle -P POSTROUTING ACCEPT
-```
-
-## Troubleshooting
-
-### Packets Not Reaching nEdge Lite
-
-1.  **Check iptables rules**:
-
-    ```shell
-    sudo iptables -t mangle -L -n -v
-    ```
-
-    Look for NFQUEUE rules and verify packet counters are increasing.
-
-2.  **Verify queue ID**:
-
-    Ensure iptables `--queue-num` matches nEdge Lite's `-q` option.
-
-3.  **Check conntrack**:
-
-    ```shell
-    sudo conntrack -L | grep -o 'mark=[0-9]*' | sort | uniq -c
-    ```
-
-    Decided connections have a non-zero verdict (mark modulo 256).
-
-### nEdge Lite Not Starting
-
-1.  **Check if queue is already in use**:
-
-    ```shell
-    cat /proc/net/netfilter/nfnetlink_queue
-    ```
-
-2.  **Use queue-bypass**:
-
-    Add `--queue-bypass` to iptables rules for testing.
-
-### Performance Issues
-
-1.  **Use multiple queues**:
-
-    Distribute load across CPU cores (see Multiple Queue Configuration above).
-
-2.  **Check CPU affinity**:
-
-    Pin nEdge Lite threads to specific CPU cores.
-
-3.  **Monitor queue depth**:
-
-    ```shell
-    watch -n 1 'cat /proc/net/netfilter/nfnetlink_queue'
-    ```
-
-## Next Steps
-
-- Learn about all [Configuration](/configuration.md) options for nEdge Lite
-- Understand [Policy Rules](/policies.md) for traffic filtering
-- Explore [Advanced Features](/advanced.md) features
+For problems, see [No Packets Reaching nEdge Lite](/troubleshooting.md#no-packets-reaching-nedge-lite) in Troubleshooting.

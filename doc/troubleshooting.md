@@ -44,9 +44,9 @@ nEdge Lite exits if any of the queues given with `-q` cannot be opened: running 
 1.  **Queue already in use**:
 
     ```shell
-    # Check for other nedgelite instances
+    # Check for other nedgelite instances (for example one started by hand
+    # while the service is running)
     ps aux | grep nedgelite
-    sudo killall nedgelite
 
     # Check for other applications using the queue
     cat /proc/net/netfilter/nfnetlink_queue
@@ -63,7 +63,7 @@ nEdge Lite exits if any of the queues given with `-q` cannot be opened: running 
 
     ```shell
     # Must run as root
-    sudo nedgelite -q 0 -z tcp://127.0.0.1:1234
+    sudo nedgelite -q 0 -z tcp://127.0.0.1:5556
     ```
 
 ### Permission Denied Errors
@@ -74,10 +74,47 @@ nEdge Lite exits if any of the queues given with `-q` cannot be opened: running 
 
 ```shell
 # Run as root or with sudo
-sudo nedgelite -q 0 -z tcp://127.0.0.1:1234
+sudo nedgelite -q 0 -z tcp://127.0.0.1:5556
 
 # Check capabilities (if using capabilities instead of root)
 sudo setcap cap_net_admin=eip /usr/local/bin/nedgelite
+```
+
+## Service and Mode Issues
+
+### The Service Does Not Start
+
+Read the log of the last attempt:
+
+```shell
+sudo journalctl -u nedgelite -n 50
+```
+
+- **`/etc/nedgelite/nedgelite.conf` missing**: the package installs only `nedgelite.conf.example`. Create the file for your [mode](/modes.md).
+- **License errors**: see [License Validation Failed](#license-validation-failed).
+- **Invalid policy file**: at startup an invalid policy file makes nEdge Lite exit. The errors are logged with their line numbers.
+- **Queue in use**: see [Unable to Bind to NFQUEUE](#unable-to-bind-to-nfqueue).
+
+### Bridge Mode: No Connectivity Through the Bridge
+
+- Check that both ports are in the bridge and up: `ip -br link show master br0`.
+- Check the cables: `enp1s0` (`--lan`) towards the LAN, `enp2s0` (`--wan`) towards the router.
+- The box itself is unreachable once its ports are bridged: manage it through a third interface, or an address on `br0` (see [Managing the Box](/bridge_mode.md#managing-the-box)).
+
+### Router Mode: The Setup Script Refuses to Run
+
+`ERROR: flow offload is active` or `flow offload is enabled in the firewall configuration`: offloaded connections skip netfilter, so they would never be inspected or dropped. Disable flow offloading as the message explains, then restart the service.
+
+### Host Mode: Firewall Rules Lost
+
+At its first start after boot, host mode flushes the iptables filter and mangle tables, including the rules of ufw, Docker or a firewall script loaded before. Load them after nEdge Lite, for example with a drop-in that orders your firewall after `nedgelite.service`, or write your own rules instead of using the setup script (see [Custom Netfilter Setup](/netfilter_setup.md#writing-your-own-rules)).
+
+### Rules of an Old Mode Still Present
+
+The setup scripts remove the rules of any previous mode before installing their own. Rules installed by older versions of nEdge Lite, or by hand, are not tagged and stay: check with `sudo iptables -t mangle -S` and `sudo nft list ruleset`, then remove them, or reboot. To remove all the rules of the setup scripts:
+
+```shell
+sudo /usr/share/nedgelite/scripts/remove_setup.sh
 ```
 
 ## Packet Processing Issues
@@ -101,11 +138,10 @@ cat /proc/net/netfilter/nfnetlink_queue
 
 **Solutions**:
 
-1.  **iptables rules not configured**:
+1.  **Rules not configured**: the service sets up netfilter only when `--lan` and/or `--wan` are in `/etc/nedgelite/nedgelite.conf`, written as `--lan=<if>` at the beginning of the line. Check them, and the output of the setup script in the log:
 
     ```shell
-    # Run setup script
-    sudo /usr/share/nedgelite/scripts/default_setup.sh eth0
+    sudo journalctl -u nedgelite -b | head -50
     ```
 
 2.  **Wrong queue number**:
@@ -213,7 +249,7 @@ dmesg | grep nf_queue
     sudo iptables -t mangle -A PREROUTING -m mark --mark 0 \
       -j NFQUEUE --queue-balance 0:3 --queue-cpu-fanout
 
-    sudo nedgelite -q 0:4 -z tcp://127.0.0.1:1234
+    sudo nedgelite -q 0:4 -z tcp://127.0.0.1:5556
     ```
 
 3.  **Add queue-bypass**:
@@ -351,7 +387,7 @@ With the [REST API](/rest_api.md) enabled, `POST /api/v1/config/validate` checks
 6.  **Reload policy**:
 
     ```shell
-    sudo kill -HUP $(pidof nedgelite)
+    sudo systemctl reload nedgelite
     ```
 
 ### Policy Changes Not Taking Effect
@@ -363,7 +399,7 @@ With the [REST API](/rest_api.md) enabled, `POST /api/v1/config/validate` checks
 1.  **Reload policy**:
 
     ```shell
-    sudo kill -HUP $(pidof nedgelite)
+    sudo systemctl reload nedgelite
     ```
 
     Check the log: `Policy applied [source: sighup]` means the new file is in force; an `Invalid policy file` error means it was rejected and the previous policies are still running.
@@ -394,7 +430,7 @@ With the [REST API](/rest_api.md) enabled, `POST /api/v1/config/validate` checks
 
 ```shell
 # Check ZMQ connection
-sudo netstat -tn | grep 1234
+sudo netstat -tn | grep 5556
 
 # Verify ntopng endpoint
 ps aux | grep ntopng | grep tcp://
@@ -406,17 +442,17 @@ ps aux | grep ntopng | grep tcp://
 
     ```shell
     # ntopng must have trailing 'c'
-    sudo ntopng -i tcp://127.0.0.1:1234c
+    sudo ntopng -i tcp://127.0.0.1:5556c
 
     # nEdge Lite must NOT have trailing 'c'
-    sudo nedgelite -q 0 -z tcp://127.0.0.1:1234
+    sudo nedgelite -q 0 -z tcp://127.0.0.1:5556
     ```
 
 2.  **Firewall blocking ZMQ**:
 
     ```shell
-    # Allow TCP port 1234
-    sudo iptables -A INPUT -p tcp --dport 1234 -j ACCEPT
+    # Allow TCP port 5556 on the ntopng host
+    sudo iptables -A INPUT -p tcp --dport 5556 -j ACCEPT
     ```
 
 3.  **ntopng not running**:
@@ -435,13 +471,13 @@ ps aux | grep ntopng | grep tcp://
 1.  **Start ntopng first**:
 
     ```shell
-    sudo ntopng -i tcp://0.0.0.0:1234c
+    sudo ntopng -i tcp://0.0.0.0:5556c
     ```
 
 2.  **Check ntopng is listening**:
 
     ```shell
-    sudo netstat -tnlp | grep 1234
+    sudo netstat -tnlp | grep 5556
     ```
 
 3.  **Verify endpoint address**:
@@ -478,8 +514,8 @@ ps aux | grep ntopng | grep tcp://
 4.  **Restart both services**:
 
     ```shell
-    sudo killall ntopng nedgelite
-    # Start ntopng first, then nEdge Lite
+    sudo systemctl restart ntopng
+    sudo systemctl restart nedgelite
     ```
 
 ## Shaping, Routing and REST API Issues
@@ -487,7 +523,7 @@ ps aux | grep ntopng | grep tcp://
 ### Users Not Shaped
 
 1.  Check that `--shaper-hook` is set and that the log shows `Shaper synced [...][users: N]` with the expected number of users. Users inside network (CIDR) members appear only after their first connection.
-2.  Check the classes: `tc -s class show dev <LAN>` (download) and `tc -s class show dev nl-ifb0` (upload, router and single interface mode).
+2.  Check the classes: `tc -s class show dev <LAN>` (download) and `tc -s class show dev nl-ifb0` (upload, router and host mode).
 3.  MAC members are not shaped (a validation warning is logged): add the IP addresses of the devices.
 4.  `--lan` and `--wan` must name the real interfaces: the script uses them to find where to shape. Errors of the script are logged, and nEdge Lite retries every 10 seconds.
 
@@ -526,13 +562,13 @@ See [REST API](/rest_api.md).
 1.  **Use multiple queues**:
 
     ```shell
-    sudo nedgelite -q 0:$(nproc) -z tcp://127.0.0.1:1234
+    sudo nedgelite -q 0:$(nproc) -z tcp://127.0.0.1:5556
     ```
 
 2.  **Reduce flow update frequency**:
 
     ```shell
-    sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -u 60
+    sudo nedgelite -q 0 -z tcp://127.0.0.1:5556 -u 60
     ```
 
 3.  **Optimize policies**:
@@ -594,7 +630,7 @@ pmap $(pidof nedgelite)
 2.  **Disable flow batching**:
 
     ```shell
-    sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -f
+    sudo nedgelite -q 0 -z tcp://127.0.0.1:5556 -f
     ```
 
 3.  **Check queue depth**:
@@ -664,7 +700,7 @@ sudo sysctl -p
 ### Verbose Logging
 
 ```shell
-sudo nedgelite -q 0 -r /etc/nedgelite/rules.conf -z tcp://127.0.0.1:1234 -v
+sudo nedgelite -q 0 -r /etc/nedgelite/rules.conf -z tcp://127.0.0.1:5556 -v
 ```
 
 ### Packet Capture
@@ -675,6 +711,25 @@ sudo tcpdump -i any -w /tmp/capture.pcap
 
 # Analyze with Wireshark
 wireshark /tmp/capture.pcap
+```
+
+### Core Dumps
+
+Enable core dumps for debugging crashes:
+
+```shell
+sudo sysctl -w kernel.core_pattern=/tmp/core-%e-%p-%t
+# In a root shell (the limit applies to the shell and the programs it starts)
+ulimit -c unlimited
+nedgelite -q 0 -v
+```
+
+With systemd, set `LimitCORE=infinity` in a drop-in of `nedgelite.service` instead (or use `coredumpctl`, if `systemd-coredump` is installed).
+
+### Running Under Debugger
+
+```shell
+sudo gdb --args nedgelite -q 0 -z tcp://127.0.0.1:5556 -v
 ```
 
 ### Conntrack Monitoring
@@ -752,5 +807,5 @@ Include:
 ## Next Steps
 
 - Review [Configuration](/configuration.md) for optimization options
-- Learn about [Advanced Features](/advanced.md) features
+- Tune busy deployments with [Performance Tuning](/performance.md)
 - Consult architecture for technical details

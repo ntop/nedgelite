@@ -76,6 +76,8 @@ See [Users and Sessions](/rest_api.md#users-and-sessions) for the details.
 
 The top bar shows whether the last change is applied, the unsaved changes (see below), the theme switch (light, dark or as the system) and the user menu.
 
+![The Dashboard of a router with two WANs](img/web_ui_dashboard.png "The Dashboard: mode, last change, errors, enabled features and gateway states")
+
 ## Changing the Configuration
 
 Every change to the policy file reloads the rules, runs the [shaping](/shaping.md) and [routing](/multiwan.md) scripts and re-evaluates the live connections, which by default are deleted and inspected again (see [Existing Connections](/policies.md#existing-connections)). The Groups, Policies and Multi-WAN pages therefore collect the changes in a **draft**, applied all together:
@@ -96,7 +98,11 @@ The **Runtime members** section of a group adds and removes members at once, wit
 
 ## Policies
 
-The policy editor has a tab for each part of a policy:
+The Policies page lists the policies as a tree, with their default action, number of rules, per-user shaping, routing policy and groups:
+
+![The Policies page](img/web_ui_policies.png "Policies: Staff, Kids and Guests inherit from the Default policy")
+
+Click a policy to open the policy editor. It has a tab for each part of a policy:
 
 - **General**: name, parent policy, default action.
 - **Applications**: protocol and category rules. The names are suggested from nDPI.
@@ -105,6 +111,8 @@ The policy editor has a tab for each part of a policy:
 - **Routing**: the routing policy of the users of the policy, or the parent's.
 
 Rules inherited from the parent policies are shown greyed, with the policy they come from. **Override** adds a rule of the policy itself with the opposite action. See [Policy Rules](/policies.md) for how the rules are evaluated.
+
+![The policy editor, Applications tab](img/web_ui_policy.png "The Applications tab of the Kids policy: its own protocol and category rules, and the rules inherited from the Default policy")
 
 ## Troubleshooting
 

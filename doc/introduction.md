@@ -45,7 +45,7 @@ nEdge Lite integrates seamlessly with [ntopng](https://www.ntop.org/products/tra
 - **NFQUEUE Support**: Leverages Linux netfilter userspace queuing for packet interception
 - **Conntrack Integration**: Integrates with connection tracking to mark entire flows
 - **Multiple Queue Support**: Distributes packet processing across multiple queues for better performance
-- **Bridge, Router and Single Interface Modes**: Works transparently in bridge mode, on a router with one or more WANs, or on a single host
+- **Bridge, Router and Host Modes**: Works transparently in bridge mode, on a router with one or more WANs, or on a single host (its own traffic only)
 
 ### ntopng Integration
 
@@ -64,8 +64,9 @@ nEdge Lite integrates seamlessly with [ntopng](https://www.ntop.org/products/tra
 
 ### Flexible Deployment
 
-- **Bridge Mode**: Transparent deployment between network segments without IP configuration
-- **Single Interface Mode**: Protects traffic on a single network interface
+- **Bridge Mode**: Transparent deployment between the LAN and the router, without IP configuration
+- **Router Mode**: Runs on the router of the LAN, with one or more WANs (multi-WAN routing, failover, load balancing)
+- **Host Mode**: Protects the host itself: only connections to and from the machine running nEdge Lite are inspected
 - **Multi-Instance Support**: Run multiple nEdge Lite instances on different hosts, all reporting to the same ntopng
 
 ## Use Cases
@@ -122,4 +123,4 @@ This architecture ensures that packets are inspected efficiently with minimal la
 
 ## Getting Started
 
-Ready to deploy nEdge Lite? Continue to the [Installation](/install.md) section to set up your system, or jump to the [Quick Start Guide](/quick_start.md) guide for a hands-on introduction.
+Ready to deploy nEdge Lite? Continue to the [Installation](/install.md) section to set up your system, then pick your deployment in [Choosing a Mode](/modes.md). For a hands-on introduction on any Linux box, follow the [Quick Start Guide](/quick_start.md).

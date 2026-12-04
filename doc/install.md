@@ -1,6 +1,6 @@
 ---
 title: "Installation"
-description: "This section provides detailed instructions for installing nEdge Lite on your Linux system."
+description: "Install the nEdge Lite package and its license, then choose a deployment mode."
 outline: [2, 3]
 ---
 # Installation
@@ -11,89 +11,62 @@ This section provides detailed instructions for installing nEdge Lite on your Li
 
 Pre-built packages for many Linux distributions are available in the repository.
 
-1.  Install the repository by following instructions at <http://packages.ntop.org/>
-2.  Install the **nedgelite** package.
+1.  Install the repository by following the instructions at <http://packages.ntop.org/>
+2.  Install the **nedgelite** package, for example on Ubuntu/Debian:
 
-## License Installation
+    ```shell
+    sudo apt-get install nedgelite
+    ```
 
-nEdge Lite requires a valid license file to operate. The license file should be placed in one of these locations:
-
-- `nedgelite.license` (current directory)
-- `/etc/nedgelite.license` (system-wide)
-
-### License Management Commands
-
-```shell
-# Verify installation
-nedgelite --version
-
-# Display system ID for license generation
-nedgelite --show-system-id
-
-# Check license validity
-nedgelite --check-license
-
-# Check maintenance status
-nedgelite --check-maintenance
-```
-
-Contact ntop.org or visit <http://shop.ntop.org/> to obtain a commercial license.
-
-## Post-Installation Steps
-
-After installing nEdge Lite, perform these configuration steps:
-
-1.  **Verify Installation**
+3.  Check the installation:
 
     ```shell
     nedgelite --version
-    nedgelite --help
     ```
 
-2.  **Configure Netfilter**
+The package installs the `nedgelite` program, the `nedgelite` and `nedgelite-routing` systemd services (not started), the setup, shaping and routing scripts in `/usr/share/nedgelite/scripts`, and a sample configuration in `/etc/nedgelite/nedgelite.conf.example`.
 
-    Set up iptables rules (see [Netfilter Setup](/netfilter_setup.md) for details):
+## License Installation
+
+nEdge Lite requires a valid license file to operate.
+
+1.  Get the system ID of the box, and request a license for it from ntop.org (<http://shop.ntop.org/>):
 
     ```shell
-    # For bridge mode
-    sudo /usr/share/nedgelite/scripts/bridge_setup.sh lan0 wan0
-
-    # For single interface mode
-    sudo /usr/share/nedgelite/scripts/default_setup.sh eth0
-
-    # For router mode (one LAN, one or more WANs)
-    sudo /usr/share/nedgelite/scripts/bridge_setup_nft.sh lan0 wan0,wan1 --router
+    nedgelite --show-system-id
     ```
 
-    With systemd, set `--lan`, `--wan` (and `--router`) in `/etc/nedgelite/nedgelite.conf` instead: the service runs the right script at every start.
-
-3.  **Install License**
-
-    Copy your license file:
+2.  Copy the license file to `/etc/nedgelite.license` and check it:
 
     ```shell
     sudo cp nedgelite.license /etc/nedgelite.license
     nedgelite --check-license
+    nedgelite --check-maintenance
     ```
 
-4.  **Test Basic Operation**
+See [License Management](/license.md) for details.
 
-    Run nEdge Lite with minimal configuration:
+## Next Step: Choose a Mode
 
-    ```shell
-    sudo nedgelite -q 0 -v
-    ```
+nEdge Lite is now installed but not running. Choose how it fits into your network and follow the guide of that mode: it covers the configuration file, starting the service and checking that traffic is inspected.
 
-    Press Ctrl+C to stop. You should see nEdge Lite start successfully. At the first start it creates the policy file `/etc/nedgelite/rules.conf` with a pass-all policy (see [Policy Rules](/policies.md)).
+- [Bridge Mode](/bridge_mode.md): an inline, transparent box between the LAN and the router.
+- [Router Mode](/router_mode.md): nEdge Lite on the router of the LAN, with one WAN.
+- [Multi-WAN Routing](/multiwan.md): nEdge Lite on the router of the LAN, with several WANs.
+- [Host Mode](/host_mode.md): protect the machine nEdge Lite runs on.
 
-## Next Steps
-
-- **Quick Start**: Follow the [Quick Start Guide](/quick_start.md) guide for your first deployment
-- **Netfilter Setup**: Configure netfilter rules in [Netfilter Setup](/netfilter_setup.md)
-- **ntopng Integration**: Set up ntopng integration in [ntopng Integration](/ntopng_integration.md)
-- **Shaping, Multi-WAN, Web UI, REST API**: See [Per-User Shaping](/shaping.md), [Multi-WAN Routing](/multiwan.md), [Web UI](/web_ui.md) and [REST API](/rest_api.md)
+Not sure? See [Choosing a Mode](/modes.md). For a first test on any Linux box, follow the [Quick Start Guide](/quick_start.md).
 
 ## Uninstallation
+
+Stop the services and remove the netfilter rules of nEdge Lite first (add `--bridge` in bridge mode to delete the bridge too):
+
+```shell
+sudo systemctl disable --now nedgelite nedgelite-routing
+sudo /usr/share/nedgelite/scripts/remove_setup.sh
+```
+
+Then remove the package.
 
 **Ubuntu/Debian:**
 

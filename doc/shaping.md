@@ -28,7 +28,7 @@ In `/etc/nedgelite/nedgelite.conf`:
 
 The script receives `--lan` and `--wan` and uses them to find the interfaces to shape, so set them even when not using systemd. Without `--shaper-hook`, the `shaping` keys of the policy file are ignored.
 
-The HTB script needs `tc` with the `flower` classifier and, in router and single-interface mode, the `ifb` kernel module. The meter script needs `nft`.
+The HTB script needs `tc` with the `flower` classifier and, in router and host mode, the `ifb` kernel module. The meter script needs `nft`.
 
 ## Policy Configuration
 
@@ -69,13 +69,13 @@ The script finds the mode from `--lan` and `--wan`:
 |------|-------------------|------------------------|------------------------|
 | Bridge | both, ports of the same bridge | LAN port egress | WAN port egress |
 | Router | both, routed interfaces (one or more WANs) | LAN egress | IFB `nl-ifb0`, fed by the LAN ingress |
-| Single interface | `--wan` only | interface egress | IFB `nl-ifb0`, fed by the interface ingress |
+| Host | `--wan` only | interface egress | IFB `nl-ifb0`, fed by the interface ingress |
 
 In router mode the upload is shaped once, on the LAN side, so a user whose connections are balanced over several WANs still gets one limit (see [Multi-WAN Routing](/multiwan.md)).
 
-**Single interface mode**: the users are the remote peers of the host (for example, the clients of a server), and their download is the traffic the host sends them. A member that is an IPv4 address of the host itself is shaped the other way round: its download is the traffic the host receives. When both ends of a connection are users, the remote peer's limit applies.
+**Host mode**: the users are the remote peers of the host (for example, the clients of a server), and their download is the traffic the host sends them. A member that is an IPv4 address of the host itself is shaped the other way round: its download is the traffic the host receives. When both ends of a connection are users, the remote peer's limit applies.
 
-With the meter script, the rules are in the nftables table `inet nedgelite_shaper`, on the `forward` hook (input and output hooks in single interface mode).
+With the meter script, the rules are in the nftables table `inet nedgelite_shaper`, on the `forward` hook (input and output hooks in host mode).
 
 ## Checking Shaping
 
@@ -100,8 +100,26 @@ If a script call fails, nEdge Lite logs the error and rebuilds the whole shaping
 ## Notes
 
 - The shaping configuration stays in place when nEdge Lite stops, so the limits keep working across a restart. To remove it: `/usr/share/nedgelite/scripts/shaper/shaper-htb.sh stop` (with `NEDGELITE_LAN` and `NEDGELITE_WAN` set as `--lan` / `--wan`).
-- Shaping does not depend on the application: to limit an application rather than a user, drop it with a marker or use [connection labels](/advanced.md#connection-labels) with your own tc rules.
+- Shaping does not depend on the application: to limit an application rather than a user, drop it with a marker or shape it with your own rules (see [Shaping by Application](#shaping-by-application)).
 - Flow offloading must stay disabled; hardware offload bypasses tc as well.
+
+## Shaping by Application
+
+To shape by application instead, use the application protocol stored in the connection mark (bits 8–23, see [Connection Marks](/netfilter_setup.md#connection-marks)) or [connection labels](/labels.md) in your own rules. For example, to put all Netflix traffic (nDPI protocol 133) in a low-priority class, match the protocol bits of the connection mark in nftables and set the tc class of the packets (`meta priority`):
+
+```shell
+# nftables: classify by the protocol bits of the connection mark
+sudo nft add table inet qos
+sudo nft add chain inet qos post '{ type filter hook postrouting priority mangle + 10; }'
+sudo nft add rule inet qos post 'ct mark and 0x00ffff00 == 0x8500 meta priority set 1:20'
+
+# tc classes on the LAN egress
+sudo tc qdisc add dev eth1 root handle 1: htb default 10
+sudo tc class add dev eth1 parent 1: classid 1:10 htb rate 900mbit
+sudo tc class add dev eth1 parent 1: classid 1:20 htb rate 20mbit
+```
+
+Check protocol ids with `nedgelite -H`. Do not change the connection mark from your own rules: nEdge Lite and its setup scripts rely on it.
 
 ## Writing Your Own Hook
 

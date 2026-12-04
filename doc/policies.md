@@ -421,6 +421,19 @@ Country, continent and ASN markers need MaxMind-format (`.mmdb`) GeoIP databases
 
 Without the `geoip` line, country, continent and ASN markers never match. Check the nEdge Lite log at startup: `Succesfully loaded GeoIP` confirms that the databases are in use, while `nDPI compiled without GeoIP support` means that this build cannot use them.
 
+## Quick Recipes
+
+The `markers` object of a policy for common needs (see [Filtering Criteria](#filtering-criteria) for all the names):
+
+| Goal | `markers` |
+|------|-----------|
+| Block social networks | `{"categories": {"SocialNetwork": "drop"}}` |
+| Block games | `{"categories": {"Game": "drop"}}` |
+| Block streaming services | `{"protocols": {"Netflix": "drop", "YouTube": "drop", "Hulu": "drop", "DisneyPlus": "drop"}}` |
+| Block peer-to-peer file sharing | `{"protocols": {"BitTorrent": "drop", "eDonkey": "drop"}}` |
+| Block countries (needs [GeoIP](#geoip-databases)) | `{"countries": {"CN": "drop", "RU": "drop", "KP": "drop"}}` |
+| Block continents (needs [GeoIP](#geoip-databases)) | `{"continents": {"Asia": "drop", "Africa": "drop"}}` |
+
 ## Complete Policy Examples
 
 Each example is a complete policy file.
@@ -793,7 +806,7 @@ nEdge Lite keeps its policies in one file, set with `-r` (default `/etc/nedgelit
 
 The file can be changed in three ways:
 
-- **Edit it** and reload: `sudo kill -HUP $(pidof nedgelite)`.
+- **Edit it** and reload: `sudo systemctl reload nedgelite` (or `sudo kill -HUP $(pidof nedgelite)` without the service).
 - **ntopng**: policies pushed by ntopng (`-p`) are **written to the file**, replacing its pools and policies. What ntopng does not manage is kept from the current file: the `shaping` and `routing_policy` keys of the policies with the same id, the routing objects and the `geoip` line (each only when the push has none). Everything else, including comments, is replaced by the push. See [ntopng Integration](/ntopng_integration.md).
 - **REST API**: `PUT /api/v1/config` replaces the file (see [REST API](/rest_api.md)). Group members can also be added at runtime, without changing the file.
 
@@ -846,7 +859,7 @@ The verdict is taken once per connection, when protocol detection completes, and
   sudo conntrack -F
   ```
 
-Connections are matched by IP address: with `flush`, live connections of MAC pool members cannot be matched to their pool (a warning is logged). Changes to [per-user shaping](/shaping.md) apply to live connections at once with any `--reeval` mode. The WAN of a live connection never changes (see [Multi-WAN Routing](/multiwan.md#changes-and-live-connections)).
+Connections are matched by IP address: with `flush`, live connections of MAC pool members cannot be matched to their pool (a warning is logged). Changes to [per-user shaping](/shaping.md) apply to live connections at once with any `--reeval` mode. The WAN of a live connection never changes (see [Multi-WAN](/multiwan.md#changes-and-live-connections)).
 
 ## Testing Policies
 
@@ -930,5 +943,5 @@ If a policy isn't working as expected:
 - Set up [ntopng Integration](/ntopng_integration.md) for dynamic policy management
 - Limit users' bandwidth with [Per-User Shaping](/shaping.md) and route them with [Multi-WAN Routing](/multiwan.md)
 - Change policies and group members from other systems with the [REST API](/rest_api.md)
-- Learn about [Advanced Features](/advanced.md) features
+- Match detected applications in your own firewall rules with [Connection Labels](/labels.md)
 - Review [Troubleshooting](/troubleshooting.md) if policies aren't working as expected

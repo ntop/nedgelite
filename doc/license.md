@@ -136,7 +136,7 @@ nedgelite --show-system-id
 When nEdge Lite starts, it automatically validates the license:
 
 ```shell
-sudo nedgelite -q 0 -z tcp://127.0.0.1:1234
+sudo nedgelite -q 0 -z tcp://127.0.0.1:5556
 ```
 
 If the license is invalid, nEdge Lite will not start:
@@ -166,7 +166,7 @@ To renew an expired license:
 ```shell
 sudo cp nedgelite-new.license /etc/nedgelite.license
 sudo killall nedgelite
-sudo nedgelite -q 0 -z tcp://127.0.0.1:1234
+sudo nedgelite -q 0 -z tcp://127.0.0.1:5556
 ```
 
 ## Maintenance Expiration

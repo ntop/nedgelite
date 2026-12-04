@@ -36,8 +36,8 @@ nEdge Lite and ntopng communicate via two ZeroMQ channels:
 
 ### ZeroMQ Endpoints
 
-- **ntopng as Collector**: Endpoint URL must end with `c` (e.g., `tcp://127.0.0.1:1234c`)
-- **nEdge Lite as Publisher**: Endpoint URL without `c` (e.g., `tcp://127.0.0.1:1234`)
+- **ntopng as Collector**: Endpoint URL must end with `c` (e.g., `tcp://127.0.0.1:5556c`)
+- **nEdge Lite as Publisher**: Endpoint URL without `c` (e.g., `tcp://127.0.0.1:5556`)
 
 ## Basic Setup
 
@@ -48,13 +48,13 @@ When nEdge Lite and ntopng run on the same machine:
 **Start ntopng:**
 
 ```shell
-sudo ntopng -i tcp://127.0.0.1:1234c
+sudo ntopng -i tcp://127.0.0.1:5556c
 ```
 
 **Start nEdge Lite:**
 
 ```shell
-sudo nedgelite -q 0 -z tcp://127.0.0.1:1234
+sudo nedgelite -q 0 -z tcp://127.0.0.1:5556
 ```
 
 **Access ntopng Web Interface:**
@@ -68,18 +68,18 @@ When nEdge Lite and ntopng run on different machines:
 **On ntopng host (192.168.1.10):**
 
 ```shell
-sudo ntopng -i tcp://0.0.0.0:1234c
+sudo ntopng -i tcp://0.0.0.0:5556c
 ```
 
 **On nEdge Lite host:**
 
 ```shell
-sudo nedgelite -q 0 -z tcp://192.168.1.10:1234
+sudo nedgelite -q 0 -z tcp://192.168.1.10:5556
 ```
 
 **Firewall Configuration:**
 
-Ensure TCP port 1234 is accessible from the nEdge Lite host to ntopng host.
+Ensure TCP port 5556 (and 5557 for policies) is accessible from the nEdge Lite host to ntopng host.
 
 ## Dynamic Policy Management
 
@@ -224,7 +224,7 @@ sudo nedgelite -q 0 \
 Type-Length-Value format is compact and efficient:
 
 ```shell
-sudo nedgelite -q 0 -z tcp://127.0.0.1:1234
+sudo nedgelite -q 0 -z tcp://127.0.0.1:5556
 ```
 
 **Advantages**:
@@ -238,7 +238,7 @@ sudo nedgelite -q 0 -z tcp://127.0.0.1:1234
 Human-readable JSON format for debugging:
 
 ```shell
-sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -j
+sudo nedgelite -q 0 -z tcp://127.0.0.1:5556 -j
 ```
 
 **Advantages**:
@@ -260,10 +260,10 @@ Adjust how often flows are updated:
 
 ```shell
 # Update every 10 seconds (more real-time)
-sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -u 10
+sudo nedgelite -q 0 -z tcp://127.0.0.1:5556 -u 10
 
 # Update every 60 seconds (less overhead)
-sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -u 60
+sudo nedgelite -q 0 -z tcp://127.0.0.1:5556 -u 60
 ```
 
 **Recommendations**:
@@ -277,7 +277,7 @@ sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -u 60
 Disable batching for lowest latency:
 
 ```shell
-sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -f
+sudo nedgelite -q 0 -z tcp://127.0.0.1:5556 -f
 ```
 
 **Use Cases**:
@@ -306,10 +306,10 @@ sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -f
 
 ```shell
 # On ntopng host
-sudo netstat -tnlp | grep 1234
+sudo netstat -tnlp | grep 5556
 
 # On nEdge Lite host
-sudo netstat -tn | grep 1234
+sudo netstat -tn | grep 5556
 ```
 
 ### View Flows in ntopng
@@ -321,74 +321,7 @@ sudo netstat -tn | grep 1234
 
 ## Troubleshooting Integration
 
-### No Flows Appearing in ntopng
-
-1.  **Verify ntopng is listening:**
-
-    ```shell
-    sudo netstat -tnlp | grep ntopng
-    ```
-
-2.  **Check nEdge Lite is running:**
-
-    ```shell
-    ps aux | grep nedgelite
-    ```
-
-3.  **Verify ZMQ endpoint configuration:**
-
-    - ntopng endpoint must end with `c`
-    - nEdge Lite endpoint must not have `c`
-
-4.  **Check firewall rules:**
-
-    ```shell
-    sudo iptables -L -n -v | grep 1234
-    ```
-
-5.  **Enable verbose logging:**
-
-    ```shell
-    sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -v
-    ```
-
-### Policy Updates Not Working
-
-1.  **Verify policy endpoint:**
-
-    ```shell
-    sudo nedgelite -q 0 -z tcp://127.0.0.1:5556 -p tcp://127.0.0.1:5557 -v
-    ```
-
-2.  **Check ntopng is publishing:**
-
-    ```shell
-    sudo netstat -tnlp | grep 5557
-    ```
-
-3.  **Check the nEdge Lite log:**
-
-    `Policy push written to /etc/nedgelite/rules.conf` means the push was applied; `Invalid policy push: rejected` is followed by the errors found in it.
-
-### High Latency or Packet Loss
-
-1.  **Reduce flow update interval:**
-
-    ```shell
-    sudo nedgelite -q 0 -z tcp://127.0.0.1:1234 -u 60
-    ```
-
-2.  **Use multiple queues:**
-
-    ```shell
-    sudo nedgelite -q 0:4 -z tcp://127.0.0.1:1234
-    ```
-
-3.  **Check network bandwidth:**
-
-    ```shell
-    iftop -i eth0
-    ```
+See [ntopng Integration Issues](/troubleshooting.md#ntopng-integration-issues) in Troubleshooting: no flows in ntopng, connection refused, policy updates not applied.
 
 ## Integration Best Practices
 
@@ -402,6 +335,6 @@ sudo netstat -tn | grep 1234
 
 ## Next Steps
 
-- Explore [Advanced Features](/advanced.md) features
+- Tune busy deployments with [Performance Tuning](/performance.md)
 - Review [Troubleshooting](/troubleshooting.md) for common issues
 - Learn about [Configuration](/configuration.md) options for optimization
