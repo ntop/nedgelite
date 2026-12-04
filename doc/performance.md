@@ -67,7 +67,7 @@ The queue length is set by nEdge Lite, not by the iptables rule: each queue hold
 cat /proc/net/netfilter/nfnetlink_queue
 ```
 
-If they grow, add queues (see [Multiple Queues](#multiple-queues)). `--queue-bypass` in the iptables rule only lets packets through when no program is listening on the queue (for example while nEdge Lite is stopped); it does not help when the queue is full.
+The same counters are on the [Web UI](/web_ui.md) Dashboard (column **Queue full** of the Queues card) and in [`GET /stats`](/rest_api.md#get-stats) (`kernel_dropped`, `user_dropped`), next to the packet rate of each queue. If they grow, add queues (see [Multiple Queues](#multiple-queues)). `--queue-bypass` in the iptables rule only lets packets through when no program is listening on the queue (for example while nEdge Lite is stopped); it does not help when the queue is full.
 
 ## Memory
 

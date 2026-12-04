@@ -124,6 +124,7 @@ A user gets a session with [`POST /auth/login`](#post-auth-login), a cookie sent
 | [`DELETE /groups/{id}/members/{member}`](#delete-groups-id-members-member) | remove a runtime member of a group |
 | [`DELETE /members/{member}`](#delete-members-member) | remove a runtime member from any group |
 | [`GET /status`](#get-status) | generations, last change, errors |
+| [`GET /stats`](#get-stats) | traffic, active connections, packets and verdicts of the queues |
 | [`GET /lookup/{ip}`](#get-lookup-ip) | group, policy, routing and shaping of an address |
 | [`GET /system/info`](#get-system-info) | version, mode, features |
 | [`GET /system/interfaces`](#get-system-interfaces) | network interfaces |
@@ -439,6 +440,31 @@ curl -sk -H "$AUTH" $API/status
 ```
 
 `last_change.channel` is `startup`, `sighup`, `zmq` (ntopng push) or `rest`.
+
+### GET /stats {#get-stats}
+
+Traffic and queue statistics, sampled every 5 seconds (`interval`). The [Web UI](/web_ui.md) Dashboard shows them.
+
+```shell
+curl -sk -H "$AUTH" $API/stats
+```
+
+```json
+{"time": 1764864000, "interval": 5,
+ "traffic": {"bps": 48211000, "pps": 5120, "bytes": 9123456789, "packets": 10234567,
+             "active_connections": 1834, "updated": 1764863998},
+ "queues": {"packets": 412345, "bytes": 98765432, "pps": 310, "passed": 20311, "dropped": 874,
+            "inspecting": 42, "kernel_dropped": 0, "user_dropped": 0},
+ "per_queue": [{"id": 0, "packets": 412345, "bytes": 98765432, "pps": 310, "passed": 20311, "dropped": 874,
+                "inspecting": 42, "kernel_dropped": 0, "user_dropped": 0}],
+ "history": [{"time": 1764863995, "bps": 48211000, "pps": 5120, "queue_pps": 310, "active_connections": 1834}]}
+```
+
+- `traffic`: **all the traffic crossing the box**, from the connection tracking table, including the connections that nEdge Lite already decided and that the kernel handles alone. `bps` and `pps` are averages between the last two reads of the table (every 5 seconds); `bytes` and `packets` are totals since nEdge Lite started; `active_connections` is the number of connections in the table. Connections that start and end between two reads are not counted. Needs connection tracking accounting, enabled by nEdge Lite at startup (unless `-s`).
+- `queues` (and `per_queue`, one entry per queue): what **nEdge Lite itself** handled since it started: `packets` and `bytes` received from the queues (the first packets of each connection), `pps` over the last interval, connections decided (`passed`, `dropped`), connections being inspected now (`inspecting`), and the packets the kernel dropped because a queue was full (`kernel_dropped`) or could not deliver (`user_dropped`). Growing `kernel_dropped` means more queues are needed (see [Performance Tuning](/performance.md#queue-length-and-drops)).
+- `history`: the samples of the last 10 minutes, oldest first.
+
+Rates are `null` until two samples are available, and `traffic.bps`/`pps` also when the table has not been read for a while.
 
 ### GET /lookup/{ip} {#get-lookup-ip}
 
