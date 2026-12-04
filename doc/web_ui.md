@@ -65,7 +65,7 @@ See [Users and Sessions](/rest_api.md#users-and-sessions) for the details.
 
 | Page | Content |
 |------|---------|
-| Dashboard | mode, queues, number of groups, policies and runtime members, gateways up; traffic (bit/s, packets/s, chart of the last 10 minutes), active connections, packets inspected by nEdge Lite and the statistics of each queue (see [`GET /stats`](/rest_api.md#get-stats)); last change (source, time), errors of the last change and of the shaper and routing scripts; enabled features |
+| Dashboard | mode, queues, number of groups, policies and runtime members, gateways up; traffic (bit/s, packets/s), active connections, packets inspected by nEdge Lite and the statistics of each queue (see [`GET /stats`](/rest_api.md#get-stats)); last change (source, time), errors of the last change and of the shaper and routing scripts; enabled features |
 | Groups | the groups with their policy, members, shaping and routing; a group's members from the policy file, and its runtime members |
 | Policies | the policies as a tree (children under their parent) and the policy editor |
 | Multi-WAN | load balancing and health check options, gateways with their live state, routing policies |
@@ -76,7 +76,7 @@ See [Users and Sessions](/rest_api.md#users-and-sessions) for the details.
 
 The top bar shows whether the last change is applied, the unsaved changes (see below), the theme switch (light, dark or as the system) and the user menu.
 
-![The Dashboard of a router with two WANs](img/web_ui_dashboard.png "The Dashboard: traffic of the last 10 minutes, active connections and the packets handled by each queue")
+![The Dashboard of a router with two WANs](img/web_ui_dashboard.png "The Dashboard: traffic, active connections and the packets handled by each queue")
 
 ## Changing the Configuration
 
