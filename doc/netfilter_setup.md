@@ -30,6 +30,8 @@ FORWARD (or INPUT/OUTPUT, or PREROUTING in router mode) → [verdict 0? NFQUEUE 
 POSTROUTING → [connection verdict still 0? save CONNMARK]
 ```
 
+Before the drop and queue rules, the setup scripts let DHCP through (UDP 67/68 ↔ 67/68, DHCPv6 546/547 ↔ 546/547), and in bridge mode the broadcast and multicast frames: they are never inspected nor dropped, whatever the policy (see [Traffic That Always Passes](/policies.md#traffic-that-always-passes)).
+
 The mark is saved to the connection only while its verdict is still 0. Once a connection is decided, only nEdge Lite changes its mark (for example when [`--reeval precise`](/policies.md#existing-connections) recomputes the verdict after a policy change).
 
 ### Connection Marks
@@ -64,6 +66,12 @@ Every script first removes the rules installed before by any of them, so running
 iptables -t mangle -A PREROUTING -j CONNMARK --restore-mark
 iptables -t mangle -A OUTPUT -j CONNMARK --restore-mark
 
+# DHCP always passes
+iptables -t mangle -A PREROUTING -p udp --sport 67:68 --dport 67:68 -j RETURN
+iptables -t mangle -A OUTPUT -p udp --sport 67:68 --dport 67:68 -j RETURN
+iptables -A INPUT -i eth0 -p udp --sport 67:68 --dport 67:68 -j RETURN
+iptables -A OUTPUT -o eth0 -p udp --sport 67:68 --dport 67:68 -j RETURN
+
 # Verdict 2 -> drop
 iptables -t mangle -A PREROUTING -m mark --mark 2/0xff -j DROP
 iptables -t mangle -A OUTPUT -m mark --mark 2/0xff -j DROP
@@ -94,12 +102,17 @@ modprobe br_netfilter
 
 # Mark and queue rules (main rules)
 iptables -t mangle -A PREROUTING -j CONNMARK --restore-mark
+iptables -t mangle -A PREROUTING -p udp --sport 67:68 --dport 67:68 -j RETURN   # DHCP always passes
+iptables -t mangle -A FORWARD -p udp --sport 67:68 --dport 67:68 -j RETURN
+iptables -t mangle -A FORWARD -m pkttype ! --pkt-type unicast -j RETURN       # broadcast, multicast
 iptables -t mangle -A PREROUTING -m mark --mark 2/0xff -j DROP
 iptables -t mangle -A FORWARD -m mark ! --mark 0/0xff -j RETURN
 iptables -t mangle -A FORWARD -m physdev --physdev-in $LAN_IF -j NFQUEUE --queue-num 0 --queue-bypass
 iptables -t mangle -A FORWARD -m physdev --physdev-in $WAN_IF -j NFQUEUE --queue-num 0 --queue-bypass
 iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
 ```
+
+Broadcast and multicast frames are not queued: the kernel drops the bridged ones sent to an NFQUEUE, whatever the verdict, which would break DHCP, mDNS and the like across the bridge.
 
 **Warning**: the script flushes all the iptables tables and resets the connection tracking table. Without `--router`, `bridge_setup_nft.sh` sets up the same bridge with nftables (used on OpenWrt).
 
@@ -110,8 +123,9 @@ iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-m
 ```text
 chain mangle_pre  (prerouting, priority mangle)
   meta mark set ct mark                     # restore the connection mark
+  udp sport 67-68 udp dport 67-68 accept    # DHCP always passes
   meta mark and 0xff == 2 drop              # verdict 2 -> drop
-  fib daddr type local return               # traffic to the router itself: not inspected
+  fib daddr type { local, broadcast, multicast } return   # traffic to the router itself: not inspected
   meta mark and 0xff != 0 return            # decided connections
   iifname { "enp1s0", "enp2s0", "enp3s0" } queue num 0 bypass
 chain mangle_post (postrouting, priority mangle)
@@ -130,7 +144,7 @@ removes the rules of all the setup scripts (iptables rules tagged `nedgelite`, n
 
 ## Writing Your Own Rules
 
-Any set of rules works as long as it follows the [packet flow](#key-concepts) above: restore the mark, drop verdict 2, queue the packets of undecided connections, save the mark while the connection is undecided.
+Any set of rules works as long as it follows the [packet flow](#key-concepts) above: restore the mark, drop verdict 2, queue the packets of undecided connections, save the mark while the connection is undecided. Let DHCP through before the drop and queue rules, so that clients get an address whatever the policy, and on a bridge do not queue broadcast and multicast frames (see [Bridge Mode](#bridge-mode)).
 
 To run the service with your own rules, leave `--lan` and `--wan` out of `nedgelite.conf`: the service then runs no setup script. Load your rules before nEdge Lite starts, for example from `/etc/nedgelite/pre` (see [Managing the Service](/service.md#what-the-service-does-at-start)). Note that the shaping scripts find the interfaces to shape from `--lan` and `--wan`, so [per-user shaping](/shaping.md) needs a custom hook in that case.
 
@@ -140,10 +154,13 @@ A minimal set, inspecting all the traffic in PREROUTING (for example on a router
 
 ```shell
 sudo iptables -t mangle -A PREROUTING -j CONNMARK --restore-mark
+sudo iptables -t mangle -A PREROUTING -p udp --sport 67:68 --dport 67:68 -j RETURN
 sudo iptables -t mangle -A PREROUTING -m mark --mark 2/0xff -j DROP
 sudo iptables -t mangle -A PREROUTING -m mark --mark 0/0xff -j NFQUEUE --queue-num 0 --queue-bypass
 sudo iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-mark
 ```
+
+- The `--sport 67:68 --dport 67:68` rule lets DHCP through whatever the policy (both ports must be DHCP ports). For DHCPv6 use `ip6tables` with `546:547`.
 
 - `--restore-mark` copies the connection mark to the packet mark.
 - `--save-mark` copies the packet mark to the connection. The `-m connmark --mark 0/0xff` condition saves it only while the connection is undecided, so that a policy re-evaluation is not overwritten by packets already in flight.

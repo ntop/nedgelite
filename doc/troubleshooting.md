@@ -101,6 +101,14 @@ sudo journalctl -u nedgelite -n 50
 - Check the cables: `enp1s0` (`--lan`) towards the LAN, `enp2s0` (`--wan`) towards the router.
 - The box itself is unreachable once its ports are bridged: manage it through a third interface, or an address on `br0` (see [Managing the Box](/bridge_mode.md#managing-the-box)).
 
+### Clients Do Not Get an Address (DHCP)
+
+nEdge Lite never filters DHCP (see [Traffic That Always Passes](/policies.md#traffic-that-always-passes)), as long as the rules of the setup scripts are installed:
+
+- Check that the DHCP rule is there, before the drop rule: `sudo nft list table ip nedgelite` (router mode) or `sudo iptables -t mangle -S | grep nedgelite`. Rules installed by an older version of the scripts do not have it: upgrade nEdge Lite and restart the service.
+- With your own rules, add it yourself (see [Writing Your Own Rules](/netfilter_setup.md#writing-your-own-rules)).
+- Check that the requests reach the DHCP server: `journalctl -u dnsmasq -f` must show `DHCPDISCOVER` lines. If `sudo tcpdump -ni <lan> port 67 or port 68` shows the requests but dnsmasq does not, look at the other firewall rules of the box.
+
 ### Router Mode: The Setup Script Refuses to Run
 
 `ERROR: flow offload is active` or `flow offload is enabled in the firewall configuration`: offloaded connections skip netfilter, so they would never be inspected or dropped. Disable flow offloading as the message explains, then restart the service.

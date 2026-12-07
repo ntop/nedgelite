@@ -77,6 +77,17 @@ In router mode the upload is shaped once, on the LAN side, so a user whose conne
 
 With the meter script, the rules are in the nftables table `inet nedgelite_shaper`, on the `forward` hook (input and output hooks in host mode).
 
+## How It Works
+
+nEdge Lite works out the shaped users from the policy file. The hook script (`--shaper-hook`) programs them into tc or nftables. The packet path is not involved: no connection mark is used, and nEdge Lite does not run on the packets that are shaped.
+
+- **At startup** nEdge Lite runs the hook with `init` (create the qdiscs or the nftables table), then `sync`, which rebuilds the whole configuration from the state file `/run/nedgelite/shaper.state`.
+- **When the policies change** (SIGHUP, ntopng push, REST API, Web UI) it runs one event per change: `policy-set`/`policy-del` for the limits, `member-add`/`member-del` for the IP members, `user-set`/`user-del` for the users. A change with more than 100 member or user events becomes a single `sync`.
+- **Users inside CIDR members** are seen by the packet threads when they open their first connection. nEdge Lite then adds them with `user-set`. A periodic conntrack check removes them with `user-del` after `--shaper-idle-timeout` seconds without connections.
+- **On failure** (non-zero exit status, or no answer within 10 seconds) nEdge Lite runs `sync` every 10 seconds until it succeeds.
+
+The state file is rewritten before every batch of events, and nEdge Lite assigns the user ids. As a result, the script keeps no state of its own. When nEdge Lite stops, the script is not run, so the limits stay in place. See [Writing Your Own Hook](#writing-your-own-hook) for the events and their arguments.
+
 ## Checking Shaping
 
 nEdge Lite logs the hook calls:

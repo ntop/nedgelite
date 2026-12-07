@@ -88,7 +88,7 @@ sudo systemctl restart dnsmasq
 sudo systemctl status dnsmasq
 ```
 
-The clients get the box (`192.168.1.1`) as gateway and DNS server when they renew their lease (or reconnect); `journalctl -u dnsmasq -f` shows a `DHCPACK` line for each of them.
+The clients get the box (`192.168.1.1`) as gateway and DNS server when they renew their lease (or reconnect); `journalctl -u dnsmasq -f` shows a `DHCPACK` line for each of them. DHCP is never filtered by nEdge Lite, so the clients get an address whatever the policy, also when the default policy drops (see [Traffic That Always Passes](/policies.md#traffic-that-always-passes)).
 
 - `bind-dynamic` makes dnsmasq listen only on the LAN interface, so it runs next to the local resolver of systemd-resolved (Ubuntu); without it, dnsmasq fails to start with `failed to create listening socket for port 53: Address already in use`. It also picks up the LAN address if it appears after dnsmasq started.
 - `DHCP packet received on enp1s0 which has no address` in the log means the LAN interface has no IPv4 address: fix the netplan configuration above.

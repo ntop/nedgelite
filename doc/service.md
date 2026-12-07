@@ -117,6 +117,25 @@ sudo systemctl edit nedgelite
 ExecStartPre=/usr/local/sbin/my-extra-rules.sh
 ```
 
+## The Scripts Around nEdge Lite
+
+The `nedgelite` process does the inspection and decides the verdicts. It does not program the rest of the Linux datapath itself: shell scripts installed under `/usr/share/nedgelite/scripts` do that. Some are run by the `nedgelite` service before the process starts. Others are hooks that the process runs when the policies change.
+
+| Script | Run by | When | What it does |
+|--------|--------|------|--------------|
+| `/etc/nedgelite/pre` (optional, yours) | `nedgelite` service | At every start, first | Anything that must be ready before netfilter is set up, such as bringing up an interface |
+| Setup script: `bridge_setup.sh`, `bridge_setup_nft.sh --router` or `default_setup.sh` | `nedgelite` service | At every start, before the process | Installs the netfilter rules of the [mode](/modes.md#how-a-mode-is-set-up): queues new connections to nEdge Lite, saves and restores the connection mark, drops connections marked as dropped. Creates the bridge in bridge mode |
+| `remove_setup.sh` | Every setup script, and you | Before installing the rules, or by hand | Removes the rules of any setup script, so that switching mode leaves nothing behind ([Stopping and Removing the Rules](#stopping-and-removing-the-rules)) |
+| Shaper hook (`--shaper-hook`): `shaper/shaper-htb.sh` or `shaper/shaper-meter-nft.sh` | `nedgelite` process | At startup, and when users or limits change | Programs the per-user rate limits with tc or nftables ([Per-User Shaping](/shaping.md#how-it-works)) |
+| Routing hook (`--routing-hook`): `routing/nedgelite-routing apply` / `stop` | `nedgelite` process | At startup, and when the routing objects change | Installs the routing tables, rules and NAT of the WANs ([Multi-WAN Routing](/multiwan.md#how-it-works)) |
+| `routing/nedgelite-routing monitor` | `nedgelite-routing` service | Always, when enabled | Checks the gateways and switches to the backups when one goes down |
+
+The process and the scripts share only the connection mark: nEdge Lite writes the verdict, the application and the routing id in it, and the netfilter rules of the setup script and of the routing script act on it. The shaper hook does not use the mark: it shapes by IP address.
+
+Everything the scripts install stays in place when nEdge Lite stops. New connections then pass without inspection, while rate limits and routing keep working.
+
+You can replace any of them: write your own netfilter rules ([Custom Netfilter Setup](/netfilter_setup.md)), your own shaper hook ([Writing Your Own Hook](/shaping.md#writing-your-own-hook)) or your own routing script (`--routing-hook`).
+
 ## Stopping and Removing the Rules
 
 Stopping the service leaves the netfilter rules in place:

@@ -16,6 +16,16 @@ nEdge Lite policies consist of two main components:
 
 Traffic that does not belong to any pool is handled by the **default policy**, the policy with id `0`.
 
+### Traffic That Always Passes
+
+Some traffic never reaches the policies, so no policy can drop it, even one with `"default_marker": "drop"`:
+
+- **DHCP and DHCPv6** (UDP ports 67/68 and 546/547, on both ends of the connection): a client needs an address before a pool can match it. A DHCP request comes from `0.0.0.0`, so it would otherwise fall into the default policy, or into the policy of a MAC pool, and a policy that drops by default would leave the clients without an address.
+- **Broadcast and multicast** in [bridge mode](/bridge_mode.md) (for example mDNS, SSDP, NetBIOS); in [router mode](/router_mode.md), the broadcast and multicast traffic to the router, along with all the other traffic addressed to the router itself.
+- **Non-IP traffic** such as ARP, and IP traffic other than TCP and UDP (ICMP, IPv6 neighbor discovery): it is passed without being inspected.
+
+The first two are rules of the [setup scripts](/netfilter_setup.md#the-setup-scripts), placed before the queue and drop rules. With [your own rules](/netfilter_setup.md#writing-your-own-rules), add them yourself.
+
 ## Policy File Format
 
 A policy file is a sequence of JSON objects. Each object can be written on a single line (newline-delimited JSON, the format used by ntopng) or span several lines. Lines starting with `#` are comments, and empty lines are ignored.
@@ -935,6 +945,7 @@ If a policy isn't working as expected:
 - **Encrypted Traffic**: Some protocols cannot be detected in encrypted traffic.
 - **Verdict per Connection**: Policy changes reach existing connections by deleting them (`--reeval flush`) or, best effort, by recomputing their verdict (`--reeval precise`), see [Existing Connections](#existing-connections).
 - **DNS Lookups**: Protocol and category markers do not apply to DNS queries; hostname markers do.
+- **DHCP, Broadcast, Multicast**: Never filtered, see [Traffic That Always Passes](#traffic-that-always-passes).
 - **CDN Impact**: Blocking countries/ASNs may break CDN-hosted content.
 - **Dynamic IPs**: GeoIP data may be outdated for dynamic IP ranges.
 
