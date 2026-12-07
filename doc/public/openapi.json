@@ -2038,14 +2038,18 @@
             "type": "string"
           },
           "mode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "bridge",
               "router",
               "host",
-              "unknown"
+              "unknown",
+              null
             ],
-            "description": "From the netfilter hook of the queued packets"
+            "description": "From the netfilter hook of the queued packets; null until a packet has been queued"
           },
           "lan": {
             "type": [

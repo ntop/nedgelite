@@ -492,7 +492,7 @@ An invalid address gets `400`.
 
 ### GET /system/info {#get-system-info}
 
-Version, edition, kernel, host name, mode (`bridge`, `router` or `host`, detected from the netfilter hook of the queued packets), LAN and WAN interfaces (`--lan`, `--wan`), number of queues and the features in use:
+Version, edition, kernel, host name, mode (`bridge`, `router` or `host`, detected from the netfilter hook of the queued packets; `null` until a packet has been queued), LAN and WAN interfaces (`--lan`, `--wan`), number of queues and the features in use:
 
 | Feature | Meaning |
 |---------|---------|

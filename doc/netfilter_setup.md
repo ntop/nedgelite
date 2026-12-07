@@ -114,7 +114,7 @@ iptables -t mangle -A POSTROUTING -m connmark --mark 0/0xff -j CONNMARK --save-m
 
 Broadcast and multicast frames are not queued: the kernel drops the bridged ones sent to an NFQUEUE, whatever the verdict, which would break DHCP, mDNS and the like across the bridge.
 
-**Warning**: the script flushes all the iptables tables and resets the connection tracking table. Without `--router`, `bridge_setup_nft.sh` sets up the same bridge with nftables (used on OpenWrt).
+**Warning**: the script flushes all the iptables tables and resets the connection tracking table. Without `--router`, `bridge_setup_nft.sh` sets up the same bridge with nftables (used on OpenWrt). nftables has no `physdev` match: the bridged traffic is selected by the bridge name (`iifname "br-nedgelite" queue num 0 bypass`, the ip hooks see the bridge as the input interface). If the LAN port already belongs to a bridge (for example `br-lan` on OpenWrt), that bridge is used, and the traffic between all its ports is inspected.
 
 ### Router Mode
 
