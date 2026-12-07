@@ -1141,7 +1141,7 @@
         ],
         "summary": "Network interfaces",
         "operationId": "getInterfaces",
-        "description": "Interfaces with addresses, default gateway and LAN/WAN role.",
+        "description": "Interfaces with addresses, default gateway, LAN/WAN role and traffic (byte counters and the rate of the last second).",
         "responses": {
           "200": {
             "description": "Interfaces",
@@ -1167,7 +1167,11 @@
                     "ipv6": [],
                     "default_gw": "203.0.113.1",
                     "dhcp": null,
-                    "role": "wan"
+                    "role": "wan",
+                    "rx_bytes": 918273645,
+                    "tx_bytes": 123456789,
+                    "rx_bps": 24800000,
+                    "tx_bps": 1250000
                   }
                 ]
               }
@@ -2016,6 +2020,7 @@
           "kernel",
           "hostname",
           "mode",
+          "mode_source",
           "lan",
           "wan",
           "queues",
@@ -2049,7 +2054,19 @@
               "unknown",
               null
             ],
-            "description": "From the netfilter hook of the queued packets; null until a packet has been queued"
+            "description": "From the netfilter hook of the queued packets; until a packet has been queued, from the configuration (--router: router, --lan and --wan: bridge, --wan: host); null without either"
+          },
+          "mode_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "traffic",
+              "configuration",
+              null
+            ],
+            "description": "Where mode comes from: the queued packets, or the configuration while no packet has been queued"
           },
           "lan": {
             "type": [
@@ -2116,6 +2133,7 @@
           "kernel": "6.8.0-151-generic",
           "hostname": "gw1",
           "mode": "bridge",
+          "mode_source": "traffic",
           "lan": "lan0",
           "wan": "wan0",
           "queues": 1,
@@ -2142,7 +2160,11 @@
           "ipv4",
           "ipv6",
           "default_gw",
-          "role"
+          "role",
+          "rx_bytes",
+          "tx_bytes",
+          "rx_bps",
+          "tx_bps"
         ],
         "properties": {
           "ifindex": {
@@ -2216,6 +2238,28 @@
               "wan",
               null
             ]
+          },
+          "rx_bytes": {
+            "type": "integer",
+            "description": "Bytes received by the interface (counter)"
+          },
+          "tx_bytes": {
+            "type": "integer",
+            "description": "Bytes sent by the interface (counter)"
+          },
+          "rx_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bits per second received over the last second (sampled every second); null until two samples were taken"
+          },
+          "tx_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bits per second sent over the last second; null until two samples were taken"
           }
         }
       },
@@ -2234,7 +2278,7 @@
           },
           "monitor_running": {
             "type": "boolean",
-            "description": "The gateway monitor (nedgelite-routing.service) is running"
+            "description": "The gateway monitor (nedgelite-gw-monitor.service) is running"
           },
           "gateways": {
             "type": "array",

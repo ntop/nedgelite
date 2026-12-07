@@ -65,7 +65,7 @@ See [Users and Sessions](/rest_api.md#users-and-sessions) for the details.
 
 | Page | Content |
 |------|---------|
-| Dashboard | mode, queues, number of groups, policies and runtime members, gateways up; traffic (bit/s, packets/s), active connections, packets inspected by nEdge Lite and the statistics of each queue (see [`GET /stats`](/rest_api.md#get-stats)); last change (source, time), errors of the last change and of the shaper and routing scripts; enabled features |
+| Dashboard | mode (from the configuration until the first connection is inspected), queues, number of groups, policies and runtime members, gateways up; traffic (bit/s, packets/s), active connections, packets inspected by nEdge Lite (see [`GET /stats`](/rest_api.md#get-stats)); the network interfaces of the box as ports, with their state (link and activity lights), LAN/WAN role and the bits per second received and sent in the last second, refreshed every second (see [`GET /system/interfaces`](/rest_api.md#get-system-interfaces)); the statistics of each queue; the multi-WAN gateways (state, since when), errors of the last change and of the shaper and routing scripts, enabled features, last change (source, time) |
 | Groups | the groups with their policy, members, shaping and routing; a group's members from the policy file, and its runtime members |
 | Policies | the policies as a tree (children under their parent) and the policy editor |
 | Multi-WAN | load balancing and health check options, gateways with their live state, routing policies |
@@ -74,7 +74,7 @@ See [Users and Sessions](/rest_api.md#users-and-sessions) for the details.
 | System | version, edition, kernel, mode, interfaces with their addresses and default gateways |
 | REST API | the [REST API](/rest_api.md) reference and tester, from the API's OpenAPI document: the endpoints by category, with search and method filters; for an endpoint, its parameters, request body (with an example), documented responses, **Send** (runs it with your session; read-only users: `GET` only; changes are applied at once, without the draft) and **Copy curl** (the same request with the bearer token, for scripts) |
 
-The top bar shows whether the last change is applied, the unsaved changes (see below), the theme switch (light, dark or as the system) and the user menu.
+The top bar shows whether the last saved change is applied (hidden while there are unsaved changes), the unsaved changes (see below), the theme switch (light, dark or as the system) and the user menu.
 
 ![The Dashboard of a router with two WANs](img/web_ui_dashboard.png "The Dashboard: traffic, active connections and the packets handled by each queue")
 

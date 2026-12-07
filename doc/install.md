@@ -24,7 +24,7 @@ Pre-built packages for many Linux distributions are available in the repository.
     nedgelite --version
     ```
 
-The package installs the `nedgelite` program, the `nedgelite` and `nedgelite-routing` systemd services (not started), the setup, shaping and routing scripts in `/usr/share/nedgelite/scripts`, and a sample configuration in `/etc/nedgelite/nedgelite.conf.example`.
+The package installs the `nedgelite` program, the `nedgelite` and `nedgelite-gw-monitor` systemd services (not started), the setup, shaping and routing scripts in `/usr/share/nedgelite/scripts`, and a sample configuration in `/etc/nedgelite/nedgelite.conf.example`.
 
 ## License Installation
 
@@ -62,7 +62,7 @@ Not sure? See [Choosing a Mode](/modes.md). For a first test on any Linux box, f
 Stop the services and remove the netfilter rules of nEdge Lite first (add `--bridge` in bridge mode to delete the bridge too):
 
 ```shell
-sudo systemctl disable --now nedgelite nedgelite-routing
+sudo systemctl disable --now nedgelite nedgelite-gw-monitor
 sudo /usr/share/nedgelite/scripts/remove_setup.sh
 ```
 

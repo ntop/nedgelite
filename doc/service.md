@@ -128,7 +128,7 @@ The `nedgelite` process does the inspection and decides the verdicts. It does no
 | `remove_setup.sh` | Every setup script, and you | Before installing the rules, or by hand | Removes the rules of any setup script, so that switching mode leaves nothing behind ([Stopping and Removing the Rules](#stopping-and-removing-the-rules)) |
 | Shaper hook (`--shaper-hook`): `shaper/shaper-htb.sh` or `shaper/shaper-meter-nft.sh` | `nedgelite` process | At startup, and when users or limits change | Programs the per-user rate limits with tc or nftables ([Per-User Shaping](/shaping.md#how-it-works)) |
 | Routing hook (`--routing-hook`): `routing/nedgelite-routing apply` / `stop` | `nedgelite` process | At startup, and when the routing objects change | Installs the routing tables, rules and NAT of the WANs ([Multi-WAN Routing](/multiwan.md#how-it-works)) |
-| `routing/nedgelite-routing monitor` | `nedgelite-routing` service | Always, when enabled | Checks the gateways and switches to the backups when one goes down |
+| `routing/nedgelite-routing monitor` | `nedgelite-gw-monitor` service | Always, when enabled | Checks the gateways and switches to the backups when one goes down |
 
 The process and the scripts share only the connection mark: nEdge Lite writes the verdict, the application and the routing id in it, and the netfilter rules of the setup script and of the routing script act on it. The shaper hook does not use the mark: it shapes by IP address.
 
@@ -154,9 +154,9 @@ Add `--bridge` to also delete the bridge created in bridge mode. This disconnect
 
 ## Multi-WAN Gateway Monitor
 
-In router mode with several WANs, a second service, `nedgelite-routing`, checks the gateways and switches to the backups. It is described in [Multi-WAN Routing](/multiwan.md):
+In router mode with several WANs, a second service, `nedgelite-gw-monitor`, checks the gateways and switches to the backups. It is described in [Multi-WAN Routing](/multiwan.md):
 
 ```shell
-sudo systemctl enable --now nedgelite-routing
-sudo systemctl status nedgelite-routing
+sudo systemctl enable --now nedgelite-gw-monitor
+sudo systemctl status nedgelite-gw-monitor
 ```

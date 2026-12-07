@@ -93,7 +93,7 @@ export default defineConfig({
     ]
   },
   themeConfig: {
-    logo: { src: '/logo.png', alt: 'ntop' },
+    logo: { src: '/logo.png', alt: SITE },
     siteTitle: SITE,
     nav: [
       ...P.nav.filter((item) => item.text !== "User's Guide"),

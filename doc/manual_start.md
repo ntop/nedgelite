@@ -54,7 +54,7 @@ sudo kill -TERM $(pidof nedgelite)
 
 ## Multi-WAN Gateway Monitor
 
-With multi-WAN routing, also run the gateway monitor, which the `nedgelite-routing` service runs otherwise:
+With multi-WAN routing, also run the gateway monitor, which the `nedgelite-gw-monitor` service runs otherwise:
 
 ```shell
 sudo /usr/share/nedgelite/scripts/routing/nedgelite-routing monitor

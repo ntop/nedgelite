@@ -541,7 +541,7 @@ See [Per-User Shaping](/shaping.md).
 
 1.  `Routing ids are set but packets are queued in FORWARD (bridge mode), not in PREROUTING` in the log: netfilter was not set up in router mode. Use `bridge_setup_nft.sh <LAN> <WAN>[,<WAN>...] --router` (or `--router` in `nedgelite.conf`).
 2.  `Routing script ... failed: retrying in 30 s`: check the script output in the log, and run `sudo /usr/share/nedgelite/scripts/routing/nedgelite-routing status`.
-3.  Failover does not happen: the gateway monitor must run (`systemctl status nedgelite-routing`), and the `monitor` addresses of each gateway must answer pings through its interface.
+3.  Failover does not happen: the gateway monitor must run (`systemctl status nedgelite-gw-monitor`), and the `monitor` addresses of each gateway must answer pings through its interface.
 
 See [Multi-WAN Routing](/multiwan.md).
 

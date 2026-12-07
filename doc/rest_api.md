@@ -492,7 +492,7 @@ An invalid address gets `400`.
 
 ### GET /system/info {#get-system-info}
 
-Version, edition, kernel, host name, mode (`bridge`, `router` or `host`, detected from the netfilter hook of the queued packets; `null` until a packet has been queued), LAN and WAN interfaces (`--lan`, `--wan`), number of queues and the features in use:
+Version, edition, kernel, host name, mode (`bridge`, `router` or `host`, detected from the netfilter hook of the queued packets; until a packet has been queued, from the configuration: `--router`, `--lan` and `--wan`, or `--wan` only; `null` without them), where the mode comes from (`mode_source`: `traffic` or `configuration`), LAN and WAN interfaces (`--lan`, `--wan`), number of queues and the features in use:
 
 | Feature | Meaning |
 |---------|---------|
@@ -511,14 +511,14 @@ curl -sk -H "$AUTH" $API/system/info
 
 ```json
 {"version": "1.0.261202", "revision": "855", "edition": "Pro", "kernel": "6.8.0-151-generic",
- "hostname": "gw1", "mode": "bridge", "lan": "lan0", "wan": "wan0", "queues": 1,
+ "hostname": "gw1", "mode": "bridge", "mode_source": "traffic", "lan": "lan0", "wan": "wan0", "queues": 1,
  "features": {"balance_user": true, "shaping": true, "routing_hook": false, "reeval": "flush",
               "ntopng_flows": false, "ntopng_policies": false, "geoip": true, "ui": true, "users": true}}
 ```
 
 ### GET /system/interfaces {#get-system-interfaces}
 
-The network interfaces: index, name, type, state, MAC, MTU, addresses, bridge or bond master (`master_ifindex`), the next hop of the interface's default route in the main table (`default_gw`), and the role (`lan` or `wan` from `--lan` / `--wan`). It helps write the `gateway` objects of [Multi-WAN Routing](/multiwan.md).
+The network interfaces: index, name, type, state, MAC, MTU, addresses, bridge or bond master (`master_ifindex`), the next hop of the interface's default route in the main table (`default_gw`), the role (`lan` or `wan` from `--lan` / `--wan`), and the traffic: byte counters (`rx_bytes`, `tx_bytes`) and the bits per second of the last second (`rx_bps`, `tx_bps`, sampled every second, `null` for a second after nEdge Lite starts or an interface appears). It helps write the `gateway` objects of [Multi-WAN Routing](/multiwan.md).
 
 ```shell
 curl -sk -H "$AUTH" $API/system/interfaces
@@ -527,17 +527,19 @@ curl -sk -H "$AUTH" $API/system/interfaces
 ```json
 [{"ifindex": 2, "mtu": 1500, "mac": "52:54:00:12:34:56", "name": "eth0", "type": "ether",
   "oper_state": "up", "ipv4": ["192.168.1.1/24"], "ipv6": ["fe80::5054:ff:fe12:3456/64"],
-  "default_gw": null, "dhcp": null, "role": "lan"},
+  "default_gw": null, "dhcp": null, "role": "lan",
+  "rx_bytes": 123456789, "tx_bytes": 918273645, "rx_bps": 1250000, "tx_bps": 24800000},
  {"ifindex": 3, "mtu": 1500, "mac": "52:54:00:12:34:57", "name": "eth1", "type": "ether",
   "oper_state": "up", "ipv4": ["203.0.113.2/30"], "ipv6": [],
-  "default_gw": "203.0.113.1", "dhcp": null, "role": "wan"}]
+  "default_gw": "203.0.113.1", "dhcp": null, "role": "wan",
+  "rx_bytes": 918273645, "tx_bytes": 123456789, "rx_bps": 24800000, "tx_bps": 1250000}]
 ```
 
 `dhcp` is always `null` for now (not known reliably).
 
 ### GET /routing/status {#get-routing-status}
 
-The state of [Multi-WAN Routing](/multiwan.md): whether a routing configuration is applied, whether the gateway monitor (`nedgelite-routing.service`) runs, the gateways with their state (`up`, `down`, or `unmonitored` without the monitor) and since when, and the routing policies with their routing table and the gateways in use.
+The state of [Multi-WAN Routing](/multiwan.md): whether a routing configuration is applied, whether the gateway monitor (`nedgelite-gw-monitor.service`) runs, the gateways with their state (`up`, `down`, or `unmonitored` without the monitor) and since when, and the routing policies with their routing table and the gateways in use.
 
 ```shell
 curl -sk -H "$AUTH" $API/routing/status

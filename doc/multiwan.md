@@ -105,10 +105,10 @@ Create `/etc/nedgelite/nedgelite.conf` (the package installs only an annotated s
 ## Step 3: Start the Services
 
 ```shell
-sudo systemctl enable --now nedgelite nedgelite-routing
+sudo systemctl enable --now nedgelite nedgelite-gw-monitor
 ```
 
-`nedgelite` sets up the inspection rules as in [router mode](/router_mode.md#step-3-start-the-service), queueing in PREROUTING so that the routing id is in the mark when the kernel routes the packet. `nedgelite-routing` is the gateway monitor: it checks the WANs and switches to the backups.
+`nedgelite` sets up the inspection rules as in [router mode](/router_mode.md#step-3-start-the-service), queueing in PREROUTING so that the routing id is in the mark when the kernel routes the packet. `nedgelite-gw-monitor` is the gateway monitor: it checks the WANs and switches to the backups.
 
 ## Step 4: Define Gateways and Routing Policies
 
@@ -190,7 +190,7 @@ When the routing objects change (and at startup), nEdge Lite writes them to `/ru
 - NAT (masquerade) towards the WANs, in the nftables table `ip nedgelite_routing`;
 - the kernel settings for `balance`, IP forwarding and loose reverse path filtering on the WANs.
 
-The monitor (`nedgelite-routing.service`) pings the `monitor` addresses of each gateway through its interface. When a gateway goes down it rewrites the tables that use it, and deletes the connections NATed to that WAN, so clients reconnect through the backup at once instead of waiting for timeouts. When the gateway comes back, new connections use it again.
+The monitor (`nedgelite-gw-monitor.service`) pings the `monitor` addresses of each gateway through its interface. When a gateway goes down it rewrites the tables that use it, and deletes the connections NATed to that WAN, so clients reconnect through the backup at once instead of waiting for timeouts. When the gateway comes back, new connections use it again.
 
 ## Changes and Live Connections
 
@@ -207,7 +207,7 @@ The monitor (`nedgelite-routing.service`) pings the `monitor` addresses of each 
 Delete the routing objects from the policy file: nEdge Lite then removes the routing rules and tables, and keeps the WAN masquerade. To remove routing and NAT completely:
 
 ```shell
-sudo systemctl disable --now nedgelite-routing
+sudo systemctl disable --now nedgelite-gw-monitor
 sudo /usr/share/nedgelite/scripts/routing/nedgelite-routing stop --nat
 ```
 
