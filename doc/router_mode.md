@@ -173,7 +173,7 @@ See [Policy Rules](/policies.md) for everything a policy can match, or manage th
 
 | Feature | In `nedgelite.conf` | Guide |
 |---------|---------------------|-------|
-| Web UI and REST API | `--http-port=192.168.1.1:8099` (the LAN address) | [Web UI](/web_ui.md) |
+| Web UI and REST API | `--http-port=192.168.1.1:3002` (the LAN address) | [Web UI](/web_ui.md) |
 | Per-user shaping | `--shaper-hook=/usr/share/nedgelite/scripts/shaper/shaper-htb.sh` | [Per-User Shaping](/shaping.md). Download is shaped on the LAN egress, upload on an IFB fed by the LAN ingress |
 | Flows in ntopng | `--zmq-flow-endpoint=tcp://<ntopng>:5556` | [ntopng Integration](/ntopng_integration.md) |
 | Several CPU cores | `--queue-id=0:4` | [Performance Tuning](/performance.md#multiple-queues) |

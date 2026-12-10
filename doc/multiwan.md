@@ -171,7 +171,7 @@ sudo /usr/share/nedgelite/scripts/routing/nedgelite-routing status
 sudo conntrack -L | grep -o 'mark=[0-9]*'
 
 # Which routing id an address gets
-curl -sk -H "Authorization: Bearer $TOKEN" https://127.0.0.1:8099/api/v1/lookup/192.168.1.20
+curl -sk -H "Authorization: Bearer $TOKEN" https://127.0.0.1:3002/api/v1/lookup/192.168.1.20
 ```
 
 The [REST API](/rest_api.md) also returns the gateway states (`GET /api/v1/routing/status`) and the system interfaces, with their default gateways, to help write the `gateway` objects (`GET /api/v1/system/interfaces`).

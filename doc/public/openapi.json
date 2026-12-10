@@ -16,7 +16,7 @@
           "default": "127.0.0.1"
         },
         "port": {
-          "default": "8099"
+          "default": "3002"
         }
       }
     }
@@ -1061,7 +1061,7 @@
         ],
         "summary": "Look up an address",
         "operationId": "lookup",
-        "description": "Group, member, policy, routing id and per-user shaping that apply to an IP address (IP members only, MAC members are not considered).",
+        "description": "Group, member, policy, routing id and per-user shaping that apply to an IP address, with the names of the group, policies and routing policy (IP members only, MAC members are not considered).",
         "responses": {
           "200": {
             "description": "Lookup",
@@ -1922,9 +1922,13 @@
         "required": [
           "ip",
           "group",
+          "group_name",
           "policy",
+          "policy_name",
           "root_chain",
+          "root_chain_names",
           "routing_id",
+          "routing_name",
           "shaping"
         ],
         "properties": {
@@ -1937,6 +1941,13 @@
               "null"
             ],
             "description": "null: no group, default policy 0"
+          },
+          "group_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the group, null when unnamed or no group"
           },
           "member": {
             "type": "string",
@@ -1952,6 +1963,13 @@
           "policy": {
             "type": "integer"
           },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the policy, null when unnamed"
+          },
           "root_chain": {
             "type": "array",
             "items": {
@@ -1959,9 +1977,26 @@
             },
             "description": "Parent policies, nearest first"
           },
+          "root_chain_names": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Names of the root_chain policies (same order), null when unnamed"
+          },
           "routing_id": {
             "type": "integer",
             "description": "Multi-WAN routing id, 0 = main table"
+          },
+          "routing_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the routing policy, null when unnamed or main table"
           },
           "shaping": {
             "oneOf": [
@@ -1997,13 +2032,19 @@
         "example": {
           "ip": "10.0.1.10",
           "group": 1,
+          "group_name": "Kids",
           "member": "10.0.1.0/24",
           "member_source": "file",
           "policy": 1,
+          "policy_name": "Kids",
           "root_chain": [
             0
           ],
+          "root_chain_names": [
+            "Default"
+          ],
           "routing_id": 0,
+          "routing_name": null,
           "shaping": {
             "down_kbps": 5000,
             "up_kbps": 1000,

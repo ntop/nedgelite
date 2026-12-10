@@ -23,7 +23,7 @@ The service reads `/etc/nedgelite/nedgelite.conf`, which you create: the package
 --shaper-hook=/usr/share/nedgelite/scripts/shaper/shaper-htb.sh
 
 # Web UI and REST API on the management address
---http-port=192.168.100.10:8099
+--http-port=192.168.100.10:3002
 
 # Flow export to ntopng
 --zmq-flow-endpoint=tcp://192.168.100.20:5556

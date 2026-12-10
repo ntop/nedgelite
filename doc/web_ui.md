@@ -21,7 +21,7 @@ The web UI manages the configuration only: traffic, flows and charts are in [nto
 The web UI is served by nEdge Lite on the [REST API](/rest_api.md) port. The packages install its files in `/usr/share/nedgelite/httpdocs`. In `/etc/nedgelite/nedgelite.conf`:
 
 ```text
---http-port=192.168.1.1:8099
+--http-port=192.168.1.1:3002
 ```
 
 Use the address of a management or LAN interface: never expose the web UI on the WAN. A self-signed certificate is created in `/etc/nedgelite/rest.pem` at the first start; replace it with your own (`--http-cert`) to avoid the browser warning.
@@ -32,7 +32,7 @@ Then create the first user on the nEdge Lite host:
 sudo nedgelite --add-user admin
 ```
 
-and open `https://192.168.1.1:8099/` in the browser.
+and open `https://192.168.1.1:3002/` in the browser.
 
 | Option | Meaning |
 |--------|---------|

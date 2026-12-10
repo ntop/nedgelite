@@ -95,7 +95,7 @@ New connections to Facebook from the LAN now fail, and `conntrack -L` shows them
 
 | Feature | In `nedgelite.conf` | Guide |
 |---------|---------------------|-------|
-| Web UI and REST API | `--http-port=<management address>:8099` | [Web UI](/web_ui.md) |
+| Web UI and REST API | `--http-port=<management address>:3002` | [Web UI](/web_ui.md) |
 | Per-user shaping | `--shaper-hook=/usr/share/nedgelite/scripts/shaper/shaper-htb.sh` | [Per-User Shaping](/shaping.md). Download is shaped on the LAN port, upload on the WAN port |
 | Flows in ntopng | `--zmq-flow-endpoint=tcp://<ntopng>:5556` | [ntopng Integration](/ntopng_integration.md) |
 | Several CPU cores | `--queue-id=0:4` | [Performance Tuning](/performance.md#multiple-queues) |

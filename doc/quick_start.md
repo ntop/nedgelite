@@ -27,7 +27,7 @@ Create `/etc/nedgelite/nedgelite.conf`:
 --queue-id=0
 
 # Web UI
---http-port=127.0.0.1:8099
+--http-port=127.0.0.1:3002
 ```
 
 ## Step 2: Start
@@ -69,7 +69,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://www.wikipedia.org   # works
 
 ## Step 5: Open the Web UI
 
-Create a user, then open <https://127.0.0.1:8099/> in a browser on the box (accept the self-signed certificate):
+Create a user, then open <https://127.0.0.1:3002/> in a browser on the box (accept the self-signed certificate):
 
 ```shell
 sudo nedgelite --add-user admin

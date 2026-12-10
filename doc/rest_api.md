@@ -23,7 +23,7 @@ sudo chmod 600 /etc/nedgelite/rest.token
 ```
 
 ```text
---http-port=127.0.0.1:8099
+--http-port=127.0.0.1:3002
 --http-token-file=/etc/nedgelite/rest.token
 ```
 
@@ -34,13 +34,13 @@ sudo chmod 600 /etc/nedgelite/rest.token
 | `--http-token <token>` | The token itself. Visible in the process list: prefer `--http-token-file` |
 | `--http-cert <path>` | PEM file with certificate and private key. Default `/etc/nedgelite/rest.pem`, a self-signed one is created when missing |
 
-nEdge Lite exits if the token is shorter than 16 characters. Without a token, only logged-in users can use the API. At startup it logs `REST API listening on https://127.0.0.1:8099/api/v1/`.
+nEdge Lite exits if the token is shorter than 16 characters. Without a token, only logged-in users can use the API. At startup it logs `REST API listening on https://127.0.0.1:3002/api/v1/`.
 
 Scripts send the token with every request (it has full rights):
 
 ```shell
 TOKEN=$(sudo cat /etc/nedgelite/rest.token)
-curl -sk -H "Authorization: Bearer $TOKEN" https://127.0.0.1:8099/api/v1/status
+curl -sk -H "Authorization: Bearer $TOKEN" https://127.0.0.1:3002/api/v1/status
 ```
 
 (`-k` accepts the self-signed certificate; use `--cacert` with your own certificate instead.) A request without valid credentials gets `401`.
@@ -48,7 +48,7 @@ curl -sk -H "Authorization: Bearer $TOKEN" https://127.0.0.1:8099/api/v1/status
 The API is described by an **OpenAPI 3.1** document: download [openapi.json](/openapi.json), or get it from a running nEdge Lite (no credentials needed):
 
 ```shell
-curl -sk https://127.0.0.1:8099/api/v1/openapi > openapi.json
+curl -sk https://127.0.0.1:3002/api/v1/openapi > openapi.json
 ```
 
 Load it in Swagger UI, Redoc, Postman or Insomnia to browse and try the API, or generate a client library with OpenAPI Generator. The document served by nEdge Lite always matches its version.
@@ -56,7 +56,7 @@ Load it in Swagger UI, Redoc, Postman or Insomnia to browse and try the API, or 
 The examples below use these two variables:
 
 ```shell
-API=https://127.0.0.1:8099/api/v1
+API=https://127.0.0.1:3002/api/v1
 AUTH="Authorization: Bearer $(sudo cat /etc/nedgelite/rest.token)"
 ```
 
@@ -412,7 +412,7 @@ A `dnsmasq --dhcp-script` that puts every device with a lease in group 11:
 ```shell
 #!/bin/sh
 # /etc/nedgelite/dhcp-hook.sh <add|old|del> <mac> <ip> [hostname]
-API=https://127.0.0.1:8099/api/v1
+API=https://127.0.0.1:3002/api/v1
 AUTH="Authorization: Bearer $(cat /etc/nedgelite/rest.token)"
 case "$1" in
   add|old) curl -sk -H "$AUTH" -d "{\"member\": \"$3\", \"ttl\": ${DNSMASQ_TIME_REMAINING:-86400}}" $API/groups/11/members ;;
@@ -468,22 +468,24 @@ Rates are `null` until two samples are available, and `traffic.bps`/`pps` also w
 
 ### GET /lookup/{ip} {#get-lookup-ip}
 
-What applies to an IP address: the group and the member that match (`member_source` is `file` or `runtime`), the policy and its parents (`root_chain`), the [routing id](/multiwan.md) and the [per-user shaping](/shaping.md) limits (`user` is `address`, or `/64 prefix` for IPv6: the user being shaped). The lookup is by IP address only: MAC members are not considered.
+What applies to an IP address: the group and the member that match (`member_source` is `file` or `runtime`), the policy and its parents (`root_chain`), the [routing id](/multiwan.md) and the [per-user shaping](/shaping.md) limits (`user` is `address`, or `/64 prefix` for IPv6: the user being shaped). `group_name`, `policy_name`, `root_chain_names` (same order as `root_chain`) and `routing_name` are their names, `null` when unnamed, when there is no group, or for the main table (`routing_id` 0). The lookup is by IP address only: MAC members are not considered.
 
 ```shell
 curl -sk -H "$AUTH" $API/lookup/10.0.1.10
 ```
 
 ```json
-{"ip": "10.0.1.10", "group": 1, "member": "10.0.1.0/24", "member_source": "file",
- "policy": 1, "root_chain": [0], "routing_id": 0,
+{"ip": "10.0.1.10", "group": 1, "group_name": "Kids", "member": "10.0.1.0/24", "member_source": "file",
+ "policy": 1, "policy_name": "Kids", "root_chain": [0], "root_chain_names": ["Default"],
+ "routing_id": 0, "routing_name": null,
  "shaping": {"down_kbps": 5000, "up_kbps": 1000, "user": "address"}}
 ```
 
 An address in no group gets the default policy 0:
 
 ```json
-{"ip": "10.9.9.9", "group": null, "policy": 0, "root_chain": [], "routing_id": 0, "shaping": null}
+{"ip": "10.9.9.9", "group": null, "group_name": null, "policy": 0, "policy_name": "Default",
+ "root_chain": [], "root_chain_names": [], "routing_id": 0, "routing_name": null, "shaping": null}
 ```
 
 An invalid address gets `400`.
@@ -607,7 +609,7 @@ curl -sk -H "$AUTH" $API/ndpi/risks
 The [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) document of this API, built into nEdge Lite (also as `/api/v1/openapi.json`). It needs no credentials: it describes the API, it gives no access to it.
 
 ```shell
-curl -sk https://127.0.0.1:8099/api/v1/openapi | python3 -m json.tool | head -5
+curl -sk https://127.0.0.1:3002/api/v1/openapi | python3 -m json.tool | head -5
 ```
 
 ```json

@@ -169,7 +169,7 @@ See [REST API](/rest_api.md).
 Enable the REST API on HTTPS. The address defaults to `127.0.0.1`.
 
 ```shell
-sudo nedgelite -q 0 --http-port 127.0.0.1:8099 --http-token-file /etc/nedgelite/rest.token
+sudo nedgelite -q 0 --http-port 127.0.0.1:3002 --http-token-file /etc/nedgelite/rest.token
 ```
 
 **--http-token-file \<path\>**, **--http-token \<token\>**

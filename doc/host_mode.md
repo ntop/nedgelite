@@ -96,7 +96,7 @@ Then `curl -m 5 https://www.facebook.com` fails, while Wikipedia still works. To
 
 | Feature | In `nedgelite.conf` | Guide |
 |---------|---------------------|-------|
-| Web UI and REST API | `--http-port=127.0.0.1:8099` (or a management address) | [Web UI](/web_ui.md) |
+| Web UI and REST API | `--http-port=127.0.0.1:3002` (or a management address) | [Web UI](/web_ui.md) |
 | Per-user shaping | `--shaper-hook=/usr/share/nedgelite/scripts/shaper/shaper-htb.sh` | [Per-User Shaping](/shaping.md). The users are the remote peers, for example the clients of a server |
 | Flows in ntopng | `--zmq-flow-endpoint=tcp://<ntopng>:5556` | [ntopng Integration](/ntopng_integration.md) |
 
