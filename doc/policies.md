@@ -16,11 +16,21 @@ nEdge Lite policies consist of two main components:
 
 Traffic that does not belong to any pool is handled by the **default policy**, the policy with id `0`.
 
+### Traffic That Always Passes
+
+Some traffic never reaches the policies, so no policy can drop it, even one with `"default_marker": "drop"`:
+
+- **DHCP and DHCPv6** (UDP ports 67/68 and 546/547, on both ends of the connection): a client needs an address before a pool can match it. A DHCP request comes from `0.0.0.0`, so it would otherwise fall into the default policy, or into the policy of a MAC pool, and a policy that drops by default would leave the clients without an address.
+- **Broadcast and multicast** in [bridge mode](/bridge_mode.md) (for example mDNS, SSDP, NetBIOS); in [router mode](/router_mode.md), the broadcast and multicast traffic to the router, along with all the other traffic addressed to the router itself.
+- **Non-IP traffic** such as ARP, and IP traffic other than TCP and UDP (ICMP, IPv6 neighbor discovery): it is passed without being inspected.
+
+The first two are rules of the [setup scripts](/netfilter_setup.md#the-setup-scripts), placed before the queue and drop rules. With [your own rules](/netfilter_setup.md#writing-your-own-rules), add them yourself.
+
 ## Policy File Format
 
 A policy file is a sequence of JSON objects. Each object can be written on a single line (newline-delimited JSON, the format used by ntopng) or span several lines. Lines starting with `#` are comments, and empty lines are ignored.
 
-Each line contains a pool definition, a policy definition, or the GeoIP configuration (see [GeoIP Databases](#geoip-databases)).
+Each object is a pool definition, a policy definition, the GeoIP configuration (see [GeoIP Databases](#geoip-databases)), or one of the routing objects `routing`, `gateway` and `routing_policy` (see [Multi-WAN Routing](/multiwan.md)).
 
 ### Basic Structure
 
@@ -39,7 +49,7 @@ Older versions of nEdge Lite only accept one object per line. To convert a file 
 jq -c . policy-readable.json > /etc/nedgelite/policy.json
 ```
 
-A policy file can define up to 16 pools and 16 policies.
+By default a policy file can define up to 16 pools and 16 policies. Raise the limits with `--max-pools` and `--max-policies` (up to 65535 each).
 
 ## Pool Definitions
 
@@ -67,7 +77,7 @@ Pools group IP addresses and/or MAC addresses for policy application.
 - `name`: Descriptive pool name (string)
 - `ip`: Array of IP addresses or ranges in CIDR notation (IPv4 or IPv6). An address without a prefix length matches that single host.
 - `mac`: Array of MAC addresses (format: "AA:BB:CC:DD:EE:FF")
-- `policy.id`: ID of the policy to apply to this pool. A pool whose policy is not defined is ignored.
+- `policy.id`: ID of the policy to apply to this pool. The policy must be defined in the same file.
 
 `ip` and `mac` are both optional. A pool can use either or both.
 
@@ -169,7 +179,9 @@ Policies define filtering rules based on protocols, categories, hostnames, count
       "asn":        { "<asn_number>": "<marker>", ... }
     },
     "flow_risk": { "risks": [<risk_id>, ...], "marker": "<marker>" },
-    "default_marker": "<marker>"
+    "default_marker": "<marker>",
+    "shaping": { "per_user": { "down_kbps": <rate>, "up_kbps": <rate> } },
+    "routing_policy": { "id": <routing_policy_id> }
   }
 }
 ```
@@ -182,11 +194,13 @@ Policies define filtering rules based on protocols, categories, hostnames, count
 - `markers`: Object containing filtering rules (required, can be empty: `{}`). Every key inside it is optional.
 - `flow_risk`: Optional rule on nDPI flow risks (see [Flow Risks](#flow-risks))
 - `default_marker`: Action for traffic that matches no marker (required).
+- `shaping`: Optional download/upload limit of each user of the policy (see [Per-User Shaping](/shaping.md)). Inherited from the parent policy when missing.
+- `routing_policy`: Optional WAN selection for the users of the policy, in router mode (see [Multi-WAN Routing](/multiwan.md)). Inherited from the parent policy when missing.
 
 **Marker Values**:
 
-- `"pass"`: Allow traffic (CONNMARK = 1)
-- `"drop"`: Block traffic (CONNMARK = 2)
+- `"pass"`: Allow traffic (verdict 1 in the connection mark)
+- `"drop"`: Block traffic (verdict 2 in the connection mark)
 
 Protocol, category and continent names are case-insensitive.
 
@@ -199,10 +213,10 @@ A policy with `root` inherits the markers of its parent policy:
 - `default_marker` is **not** inherited: each policy uses its own.
 - Parents can have parents: markers are inherited along the whole chain, and the nearest definition wins.
 
-A policy whose `root` is not defined, or that is part of a loop (for example, two policies that are each other's parent), is ignored, and so are the pools using it. nEdge Lite logs a warning such as:
+A policy whose `root` is not defined, or that is part of a loop (for example, two policies that are each other's parent), is an error: the policy file is rejected (see [Validation](#validation)), for example:
 
 ```text
-Skipping policy [id: 1][name: "Kids"]: unable to find root policy [id: 0]
+/etc/nedgelite/rules.conf: line 4: policy 1: root policy 7 is not defined
 ```
 
 A common setup uses the default policy `0` for the rules that apply to everybody, and makes every other policy a child of it with `"root": 0`. See [Inheritance Example](#inheritance-example).
@@ -416,6 +430,19 @@ Country, continent and ASN markers need MaxMind-format (`.mmdb`) GeoIP databases
 - `asn`: ASN database, used for ASN markers.
 
 Without the `geoip` line, country, continent and ASN markers never match. Check the nEdge Lite log at startup: `Succesfully loaded GeoIP` confirms that the databases are in use, while `nDPI compiled without GeoIP support` means that this build cannot use them.
+
+## Quick Recipes
+
+The `markers` object of a policy for common needs (see [Filtering Criteria](#filtering-criteria) for all the names):
+
+| Goal | `markers` |
+|------|-----------|
+| Block social networks | `{"categories": {"SocialNetwork": "drop"}}` |
+| Block games | `{"categories": {"Game": "drop"}}` |
+| Block streaming services | `{"protocols": {"Netflix": "drop", "YouTube": "drop", "Hulu": "drop", "DisneyPlus": "drop"}}` |
+| Block peer-to-peer file sharing | `{"protocols": {"BitTorrent": "drop", "eDonkey": "drop"}}` |
+| Block countries (needs [GeoIP](#geoip-databases)) | `{"countries": {"CN": "drop", "RU": "drop", "KP": "drop"}}` |
+| Block continents (needs [GeoIP](#geoip-databases)) | `{"continents": {"Asia": "drop", "Africa": "drop"}}` |
 
 ## Complete Policy Examples
 
@@ -783,37 +810,66 @@ Result:
 
 ## Policy Management
 
-### Static Policies (File-Based)
+### The Policy File
 
-Load policies from a file:
+nEdge Lite keeps its policies in one file, set with `-r` (default `/etc/nedgelite/rules.conf`). If the default file does not exist, nEdge Lite creates it with a pass-all default policy. A file given explicitly with `-r` must exist.
 
-```shell
-sudo nedgelite -q 0 -r /etc/nedgelite/policy.json
+The file can be changed in three ways:
+
+- **Edit it** and reload: `sudo systemctl reload nedgelite` (or `sudo kill -HUP $(pidof nedgelite)` without the service).
+- **ntopng**: policies pushed by ntopng (`-p`) are **written to the file**, replacing its pools and policies. What ntopng does not manage is kept from the current file: the `shaping` and `routing_policy` keys of the policies with the same id, the routing objects and the `geoip` line (each only when the push has none). Everything else, including comments, is replaced by the push. See [ntopng Integration](/ntopng_integration.md).
+- **REST API**: `PUT /api/v1/config` replaces the file (see [REST API](/rest_api.md)). Group members can also be added at runtime, without changing the file.
+
+When ntopng pushes are enabled (`-p`) or the REST API is used, the file is rewritten: do not point `-r` to a file that is part of a package (such as the examples in `/usr/share/nedgelite/rules`).
+
+Changes are applied within about one second. Several changes in a short time are applied together. nEdge Lite logs:
+
+```text
+Policy applied [source: sighup][generation: 3]
 ```
 
-Reload policies without restarting:
+### Validation
 
-```shell
-sudo kill -HUP $(pidof nedgelite)
-```
+Every new version of the file is checked as a whole before it is applied: JSON syntax, ids, references (pool to policy, policy `root` chain, policy to routing policy, routing policy to gateway), marker values, value ranges, members (an address or network can belong to one pool only) and the `--max-pools` / `--max-policies` limits.
 
-### Dynamic Policies (ntopng-Based)
+- **Errors** reject the whole file. At startup nEdge Lite exits; on SIGHUP or an ntopng push it keeps the running policies (and an ntopng push is not written to the file); the REST API returns the errors with their line numbers.
 
-Receive policies from ntopng:
+  ```text
+  /etc/nedgelite/rules.conf: line 2: pool 1: policy 5 is not defined
+  Invalid policy file /etc/nedgelite/rules.conf: running policy kept
+  ```
 
-```shell
-sudo nedgelite -q 0 -p tcp://ntopng-server:5557
-```
+- **Warnings** do not reject the file: the part concerned is ignored or limited. For example, an unknown protocol, category, country or continent name (the rule is ignored), or a pool with MAC members whose policy has [per-user shaping](/shaping.md) (MAC members are not shaped).
 
-Policies are automatically updated when changed in ntopng's web interface.
+  ```text
+  /etc/nedgelite/rules.conf: line 9: policy 2: unknown protocol name 'Facebok': rule ignored
+  ```
+
+To check a file before installing it, use `POST /api/v1/config/validate` of the [REST API](/rest_api.md).
 
 ### Existing Connections
 
-The verdict is taken once per connection, when protocol detection completes, and is then enforced by the kernel. New or reloaded policies apply to **new connections** only: connections already passed or dropped keep their verdict. To apply the new policies to all connections, flush the connection tracking table (all connections are inspected again):
+The verdict is taken once per connection, when protocol detection completes, and then enforced by the kernel. When the policies change, nEdge Lite finds the live connections that may be affected: those whose pool changed (for example an address moved to another pool) and those whose policy was edited, including changes inherited from a parent policy. What happens to them is selected with `--reeval`:
 
-```shell
-sudo conntrack -F
-```
+- **`flush`** (default): their connection tracking entries are deleted. Their next packet is inspected again and gets a verdict from the new policies. Detection on a connection already in progress is less accurate (it often relies on guessing), and in router mode the NAT mapping is lost, so most applications reconnect. Applications that reconnect get a correct verdict.
+
+  ```text
+  Re-evaluation (flush): 1 policies changed, 12 of 340 decided connections deleted
+  ```
+
+- **`precise`**: the verdict of each affected connection is recomputed in place, from the application protocol stored in its connection mark and from its addresses. The connection is not interrupted: a newly blocked application stops at once, a newly allowed one starts working again. This is best effort: hostname markers, flow risk rules, MAC pools and markers on the master protocol of a detected application (for example `TLS` for `TLS.Facebook`) cannot be evaluated from the mark. Connections whose verdict came from one of them are left unchanged; they follow the new policies when they reconnect.
+
+  ```text
+  Re-evaluation (precise): 1 policies changed, 14 of 340 decided connections selected: 9 updated, 3 unchanged, 2 kept (verdict not reproducible from the mark), 0 kept (MAC pools)
+  ```
+
+- **`off`**: live connections keep their verdict; the new policies apply to new connections only. To apply them to all connections, flush the connection tracking table (all connections are inspected again):
+
+  ```shell
+  sudo conntrack -F
+  ```
+
+Connections are matched by IP address: with `flush`, live connections of MAC pool members cannot be matched to their pool (a warning is logged). Changes to [per-user shaping](/shaping.md) apply to live connections at once with any `--reeval` mode. The WAN of a live connection never changes (see [Multi-WAN](/multiwan.md#changes-and-live-connections)).
 
 ## Testing Policies
 
@@ -822,10 +878,10 @@ sudo conntrack -F
 1.  **Start nEdge Lite with verbose logging**:
 
     ```shell
-    sudo nedgelite -q 0 -r /etc/nedgelite/policy.json -v
+    sudo nedgelite -q 0 -r /etc/nedgelite/rules.conf -v
     ```
 
-    The log shows `Loaded rules from /etc/nedgelite/policy.json`. Any warning printed while loading (for example `Invalid parsing of line 3`, `Unknown protocol`, `Skipping policy` or `Skipping pool`) means that part of the file was ignored.
+    The log shows `Loaded rules from /etc/nedgelite/rules.conf`. Any warning printed while loading (for example `unknown protocol name`) means that part of the file was ignored, see [Validation](#validation).
 
 2.  **Generate test traffic**:
 
@@ -843,12 +899,14 @@ sudo conntrack -F
 
 4.  **Check conntrack marks**:
 
+    The verdict is the lowest byte of the mark (see [Connection Marks](/netfilter_setup.md#connection-marks)); `conntrack` prints the mark in decimal:
+
     ```shell
-    sudo conntrack -L | grep -E "mark=[12]"
+    sudo conntrack -L | awk '{ for(i = 1; i <= NF; i++) if($i ~ /^mark=/) { m = substr($i, 6); print (m % 256 == 2 ? "drop" : (m % 256 == 1 ? "pass" : "undecided")), $0 } }'
     ```
 
-    - `mark=1`: Passed flows
-    - `mark=2`: Dropped flows
+    - verdict `1`: Passed flows
+    - verdict `2`: Dropped flows
 
 ### Debug Policy Matching
 
@@ -885,13 +943,16 @@ If a policy isn't working as expected:
 
 - **Protocol Detection Delay**: nDPI may require a few packets to detect protocols. Initial packets may pass before detection completes.
 - **Encrypted Traffic**: Some protocols cannot be detected in encrypted traffic.
-- **Verdict per Connection**: Policy changes do not affect existing connections (see [Existing Connections](#existing-connections)).
+- **Verdict per Connection**: Policy changes reach existing connections by deleting them (`--reeval flush`) or, best effort, by recomputing their verdict (`--reeval precise`), see [Existing Connections](#existing-connections).
 - **DNS Lookups**: Protocol and category markers do not apply to DNS queries; hostname markers do.
+- **DHCP, Broadcast, Multicast**: Never filtered, see [Traffic That Always Passes](#traffic-that-always-passes).
 - **CDN Impact**: Blocking countries/ASNs may break CDN-hosted content.
 - **Dynamic IPs**: GeoIP data may be outdated for dynamic IP ranges.
 
 ## Next Steps
 
 - Set up [ntopng Integration](/ntopng_integration.md) for dynamic policy management
-- Learn about [Advanced Features](/advanced.md) features
+- Limit users' bandwidth with [Per-User Shaping](/shaping.md) and route them with [Multi-WAN Routing](/multiwan.md)
+- Change policies and group members from other systems with the [REST API](/rest_api.md)
+- Match detected applications in your own firewall rules with [Connection Labels](/labels.md)
 - Review [Troubleshooting](/troubleshooting.md) if policies aren't working as expected

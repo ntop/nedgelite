@@ -26,18 +26,31 @@ nEdge Lite integrates seamlessly with [ntopng](https://www.ntop.org/products/tra
 - **Geographic Filtering**: Block or allow traffic based on country or continent using GeoIP databases
 - **ASN-Based Rules**: Filter traffic by Autonomous System Number
 - **Custom Policies**: Define granular policies for specific IP ranges or network segments
+- **Live Policy Changes**: Policy changes reach live connections too, by deleting them or by recomputing their verdict in place
+
+### Per-User Shaping and Multi-WAN
+
+- **Per-User Shaping**: Limit the download and upload rate of every user of a policy, with Linux tc or nftables
+- **Multi-WAN Routing**: Route each group of users over its own WAN links, with failover by priority, load balancing by weight and gateway health checks
+
+### Web UI and REST API
+
+- **Web UI**: Manage groups, users, policies, shaping and multi-WAN routing from the browser, with users and roles
+
+- **Configuration**: Read, validate and replace the policy file over HTTPS
+- **Runtime Group Members**: Add and remove users from groups at runtime, for example from a DHCP server, with an optional expiry
 
 ### Netfilter Integration
 
 - **NFQUEUE Support**: Leverages Linux netfilter userspace queuing for packet interception
 - **Conntrack Integration**: Integrates with connection tracking to mark entire flows
 - **Multiple Queue Support**: Distributes packet processing across multiple queues for better performance
-- **Bridge and Router Modes**: Works transparently in bridge mode or as a traditional router/firewall
+- **Bridge, Router and Host Modes**: Works transparently in bridge mode, on a router with one or more WANs, or on a single host (its own traffic only)
 
 ### ntopng Integration
 
 - **Real-Time Flow Export**: Exports detailed flow information to ntopng via ZeroMQ
-- **Bidirectional Policy Updates**: Receives policy updates from ntopng in real-time
+- **Bidirectional Policy Updates**: Receives policy updates from ntopng in real-time, and stores them in its policy file
 - **Centralized Management**: Configure and manage policies through ntopng's web interface
 - **Flow Analytics**: View detailed statistics, historical data, and alerts in ntopng
 
@@ -51,8 +64,9 @@ nEdge Lite integrates seamlessly with [ntopng](https://www.ntop.org/products/tra
 
 ### Flexible Deployment
 
-- **Bridge Mode**: Transparent deployment between network segments without IP configuration
-- **Single Interface Mode**: Protects traffic on a single network interface
+- **Bridge Mode**: Transparent deployment between the LAN and the router, without IP configuration
+- **Router Mode**: Runs on the router of the LAN, with one or more WANs (multi-WAN routing, failover, load balancing)
+- **Host Mode**: Protects the host itself: only connections to and from the machine running nEdge Lite are inspected
 - **Multi-Instance Support**: Run multiple nEdge Lite instances on different hosts, all reporting to the same ntopng
 
 ## Use Cases
@@ -100,7 +114,7 @@ nEdge Lite operates as a userspace application that receives packets from the Li
 2.  **Flow Tracking**: nEdge Lite maintains a hash table of active network flows (5-tuple: protocol, source IP, source port, destination IP, destination port)
 3.  **DPI Processing**: Each packet is processed through nDPI for protocol detection
 4.  **Policy Evaluation**: Once a protocol is detected, nEdge Lite applies the configured policy rules
-5.  **Connection Marking**: The verdict (pass/drop) is applied to the connection using CONNMARK
+5.  **Connection Marking**: The verdict (pass/drop) is stored in the connection mark (CONNMARK), together with the detected application and the WAN routing id, so the kernel handles the rest of the connection without nEdge Lite
 6.  **Packet Verdict**: The packet is returned to the kernel with an accept or drop verdict
 7.  **Flow Export**: Flow metadata is periodically exported to ntopng via ZeroMQ
 8.  **Policy Synchronization**: Policy updates from ntopng are received and applied dynamically
@@ -109,4 +123,4 @@ This architecture ensures that packets are inspected efficiently with minimal la
 
 ## Getting Started
 
-Ready to deploy nEdge Lite? Continue to the [Installation](/install.md) section to set up your system, or jump to the [Quick Start Guide](/quick_start.md) guide for a hands-on introduction.
+Ready to deploy nEdge Lite? Continue to the [Installation](/install.md) section to set up your system, then pick your deployment in [Choosing a Mode](/modes.md). For a hands-on introduction on any Linux box, follow the [Quick Start Guide](/quick_start.md).

@@ -1,0 +1,3008 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "nEdge Lite REST API",
+    "version": "1",
+    "description": "REST API of nEdge Lite: policy file, runtime group members, status, lookups, system and nDPI information. HTTPS only, enabled with --http-port. Writes are applied asynchronously: add ?wait=1 to wait until applied. The API calls pools groups. User's Guide: https://www.ntop.org/guides/nedgelite/rest_api.html",
+    "license": {
+      "name": "Proprietary"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://{host}:{port}/api/v1",
+      "variables": {
+        "host": {
+          "default": "127.0.0.1"
+        },
+        "port": {
+          "default": "3002"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {
+      "sessionCookie": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Authentication",
+      "description": "Web UI users and sessions (users are managed with nedgelite --add-user on the host)"
+    },
+    {
+      "name": "Policy file"
+    },
+    {
+      "name": "Group members",
+      "description": "Runtime members: memory only, optional TTL"
+    },
+    {
+      "name": "Status"
+    },
+    {
+      "name": "System"
+    },
+    {
+      "name": "nDPI"
+    }
+  ],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Log in",
+        "operationId": "login",
+        "description": "Checks the user and password and creates a session. The reply sets the cookie `nedgelite_session` (HttpOnly, Secure, SameSite=Strict). A wrong password is answered after one second; after 5 failures in a row for a user or from an address, logins are refused for 60 seconds.",
+        "responses": {
+          "200": {
+            "description": "Logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "nedgelite_session=<id>; Path=/; HttpOnly; Secure; SameSite=Strict"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "Invalid user or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid user or password"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing X-Requested-With header, or no user configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotLoggedIn"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed logins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "user",
+                  "password"
+                ],
+                "properties": {
+                  "user": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  }
+                }
+              },
+              "example": {
+                "user": "alice",
+                "password": "secret-password"
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Log out",
+        "operationId": "logout",
+        "description": "Ends the session of the cookie and clears the cookie. Always succeeds.",
+        "responses": {
+          "200": {
+            "description": "Logged out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {}
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {}
+        ]
+      }
+    },
+    "/auth/whoami": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Current user",
+        "operationId": "whoami",
+        "description": "User and role of the session cookie or of the bearer token (user `(token)`, role `admin`).",
+        "responses": {
+          "200": {
+            "description": "Authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotLoggedIn"
+                },
+                "example": {
+                  "error": "not logged in",
+                  "users_configured": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/config": {
+      "get": {
+        "tags": [
+          "Policy file"
+        ],
+        "summary": "Read the policy file",
+        "operationId": "getConfig",
+        "description": "The policy file as stored on disk, byte for byte, comments included. Runtime members are not part of it.",
+        "responses": {
+          "200": {
+            "description": "The policy file",
+            "headers": {
+              "ETag": {
+                "description": "ETag of the policy file (quoted SHA-256)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Policy file"
+        ],
+        "summary": "Replace the policy file",
+        "operationId": "putConfig",
+        "description": "Validates the body (the whole file) with the same checks as at startup; if valid, writes it to the -r path as sent and applies it.",
+        "responses": {
+          "200": {
+            "description": "Written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigWritten"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "ETag of the policy file (quoted SHA-256)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigInvalid"
+          },
+          "412": {
+            "$ref": "#/components/responses/ConfigChanged"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Wait"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              },
+              "example": "{\"pool\": {\"id\": 1, \"name\": \"Kids\", \"ip\": [\"10.0.1.0/24\"]}, \"policy\": {\"id\": 1}}\n{\"policy\": {\"id\": 0, \"default_marker\": \"pass\", \"markers\": {}}}\n{\"policy\": {\"id\": 1, \"root\": 0, \"default_marker\": \"pass\", \"markers\": {\"categories\": {\"SocialNetwork\": \"drop\"}}}}\n"
+            }
+          }
+        }
+      }
+    },
+    "/config/validate": {
+      "post": {
+        "tags": [
+          "Policy file"
+        ],
+        "summary": "Validate a policy file",
+        "operationId": "validateConfig",
+        "description": "Validates the body (a whole policy file) without writing or applying it.",
+        "responses": {
+          "200": {
+            "description": "Valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigValid"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              },
+              "example": "{\"pool\": {\"id\": 1, \"name\": \"Kids\", \"ip\": [\"10.0.1.0/24\"]}, \"policy\": {\"id\": 1}}\n{\"policy\": {\"id\": 0, \"default_marker\": \"pass\", \"markers\": {}}}\n{\"policy\": {\"id\": 1, \"root\": 0, \"default_marker\": \"pass\", \"markers\": {\"categories\": {\"SocialNetwork\": \"drop\"}}}}\n"
+            }
+          }
+        }
+      }
+    },
+    "/config/objects": {
+      "get": {
+        "tags": [
+          "Policy file"
+        ],
+        "summary": "Read the policy file as objects",
+        "operationId": "getConfigObjects",
+        "description": "The objects of the policy file, parsed, with the line where each starts and its kind.",
+        "responses": {
+          "200": {
+            "description": "The objects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigObjects"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The stored file cannot be parsed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Policy file"
+        ],
+        "summary": "Replace the policy file with objects",
+        "operationId": "putConfigObjects",
+        "description": "Writes the objects one per line after a header comment line (user and date), then validates and applies the file as PUT /config. Comments of the previous file are lost. Errors carry the index of the object.",
+        "responses": {
+          "200": {
+            "description": "Written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigWritten"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "ETag of the policy file (quoted SHA-256)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigInvalid"
+          },
+          "412": {
+            "$ref": "#/components/responses/ConfigChanged"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Wait"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigObjectsPut"
+              },
+              "example": {
+                "objects": [
+                  {
+                    "pool": {
+                      "id": 1,
+                      "name": "Kids",
+                      "ip": [
+                        "10.0.1.0/24"
+                      ]
+                    },
+                    "policy": {
+                      "id": 1
+                    }
+                  },
+                  {
+                    "policy": {
+                      "id": 0,
+                      "name": "Root",
+                      "default_marker": "pass",
+                      "markers": {}
+                    }
+                  },
+                  {
+                    "policy": {
+                      "id": 1,
+                      "root": 0,
+                      "name": "Kids",
+                      "default_marker": "pass",
+                      "markers": {
+                        "categories": {
+                          "SocialNetwork": "drop"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/config/objects/validate": {
+      "post": {
+        "tags": [
+          "Policy file"
+        ],
+        "summary": "Validate a list of objects",
+        "operationId": "validateConfigObjects",
+        "description": "Validates a list of objects without writing or applying it.",
+        "responses": {
+          "200": {
+            "description": "Valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigValid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid: errors, or a body without an objects array",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConfigErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigObjectsPut"
+              },
+              "example": {
+                "objects": [
+                  {
+                    "pool": {
+                      "id": 1,
+                      "name": "Kids",
+                      "ip": [
+                        "10.0.1.0/24"
+                      ]
+                    },
+                    "policy": {
+                      "id": 1
+                    }
+                  },
+                  {
+                    "policy": {
+                      "id": 0,
+                      "name": "Root",
+                      "default_marker": "pass",
+                      "markers": {}
+                    }
+                  },
+                  {
+                    "policy": {
+                      "id": 1,
+                      "root": 0,
+                      "name": "Kids",
+                      "default_marker": "pass",
+                      "markers": {
+                        "categories": {
+                          "SocialNetwork": "drop"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{id}/members": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/GroupId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Group members"
+        ],
+        "summary": "Members of a group",
+        "operationId": "getGroupMembers",
+        "description": "The members of the group in the policy file and the runtime ones.",
+        "responses": {
+          "200": {
+            "description": "The members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupMembers"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Group members"
+        ],
+        "summary": "Add runtime members",
+        "operationId": "addGroupMembers",
+        "description": "Adds one member or several. A runtime member of another group is moved (listed in `moved`); adding a runtime member again replaces it (new TTL). A member of the policy file cannot be added (409). Runtime members are kept in memory only: never written to the policy file, lost on restart.",
+        "responses": {
+          "200": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Wait"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembersAdd"
+              },
+              "examples": {
+                "one": {
+                  "value": {
+                    "member": "10.0.2.7",
+                    "ttl": 3600
+                  }
+                },
+                "several": {
+                  "value": {
+                    "members": [
+                      "10.0.3.0/24",
+                      {
+                        "member": "aa:bb:cc:dd:ee:ff",
+                        "ttl": 600
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Group members"
+        ],
+        "summary": "Replace the runtime members",
+        "operationId": "setGroupMembers",
+        "description": "Replaces all the runtime members of the group (an empty list clears them). Runtime members are kept in memory only: never written to the policy file, lost on restart.",
+        "responses": {
+          "200": {
+            "description": "Replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Wait"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembersPut"
+              },
+              "example": {
+                "members": [
+                  {
+                    "member": "10.0.4.7",
+                    "ttl": 86400
+                  },
+                  "10.0.4.8"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{id}/members/{member}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/GroupId"
+        },
+        {
+          "$ref": "#/components/parameters/MemberPath"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Group members"
+        ],
+        "summary": "Remove a runtime member of a group",
+        "operationId": "deleteGroupMember",
+        "description": "Members of the policy file cannot be removed here (409).",
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Wait"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ]
+      }
+    },
+    "/members/{member}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MemberPath"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Group members"
+        ],
+        "summary": "Remove a runtime member from any group",
+        "operationId": "deleteMember",
+        "description": "Removes the runtime member from whichever group has it (for example on a DHCP release).",
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "description": "Not a runtime member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "10.0.2.7 is not a member"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Wait"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ]
+      }
+    },
+    "/openapi": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "This specification",
+        "operationId": "getOpenAPI",
+        "description": "The OpenAPI document of this API, as built into nedgelite. No authentication needed.",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        },
+        "security": []
+      }
+    },
+    "/status": {
+      "get": {
+        "tags": [
+          "Status"
+        ],
+        "summary": "Policy status",
+        "operationId": "getStatus",
+        "description": "Generations stored and applied, last change, last errors, number of runtime members.",
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/stats": {
+      "get": {
+        "tags": [
+          "Status"
+        ],
+        "summary": "Traffic and queue statistics",
+        "operationId": "getStats",
+        "description": "Average traffic and active connections from the connection tracking table, packets and verdicts of the queues, kernel queue drops, and the samples of the last 10 minutes (every 5 seconds).",
+        "responses": {
+          "200": {
+            "description": "Statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/lookup/{ip}": {
+      "get": {
+        "tags": [
+          "Status"
+        ],
+        "summary": "Look up an address",
+        "operationId": "lookup",
+        "description": "Group, member, policy, routing id and per-user shaping that apply to an IP address, with the names of the group, policies and routing policy (IP members only, MAC members are not considered).",
+        "responses": {
+          "200": {
+            "description": "Lookup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lookup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid IP address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid IP address"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "ip",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "10.0.1.10"
+          }
+        ]
+      }
+    },
+    "/system/info": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "System information",
+        "operationId": "getSystemInfo",
+        "description": "Version, edition, kernel, mode, LAN/WAN interfaces, queues and features in use.",
+        "responses": {
+          "200": {
+            "description": "Information",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/system/interfaces": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Network interfaces",
+        "operationId": "getInterfaces",
+        "description": "Interfaces with addresses, default gateway, LAN/WAN role and traffic (byte counters and the rate of the last second).",
+        "responses": {
+          "200": {
+            "description": "Interfaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Interface"
+                  }
+                },
+                "example": [
+                  {
+                    "ifindex": 3,
+                    "mtu": 1500,
+                    "mac": "52:54:00:12:34:57",
+                    "name": "eth1",
+                    "type": "ether",
+                    "oper_state": "up",
+                    "ipv4": [
+                      "203.0.113.2/30"
+                    ],
+                    "ipv6": [],
+                    "default_gw": "203.0.113.1",
+                    "dhcp": null,
+                    "role": "wan",
+                    "rx_bytes": 918273645,
+                    "tx_bytes": 123456789,
+                    "rx_bps": 24800000,
+                    "tx_bps": 1250000
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/routing/status": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Multi-WAN status",
+        "operationId": "getRoutingStatus",
+        "description": "Gateways with their state and routing policies with the gateways in use.",
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/ndpi/protocols": {
+      "get": {
+        "tags": [
+          "nDPI"
+        ],
+        "summary": "Protocol names",
+        "operationId": "getNdpiProtocols",
+        "description": "Names accepted by the protocols markers, with the default category.",
+        "responses": {
+          "200": {
+            "description": "Protocols",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NdpiProtocol"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 5,
+                    "name": "DNS",
+                    "category": "Network"
+                  },
+                  {
+                    "id": 7,
+                    "name": "HTTP",
+                    "category": "Web"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/ndpi/categories": {
+      "get": {
+        "tags": [
+          "nDPI"
+        ],
+        "summary": "Category names",
+        "operationId": "getNdpiCategories",
+        "description": "Names accepted by the categories markers.",
+        "responses": {
+          "200": {
+            "description": "Categories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NdpiName"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 0,
+                    "name": "Unspecified"
+                  },
+                  {
+                    "id": 1,
+                    "name": "Media"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/ndpi/risks": {
+      "get": {
+        "tags": [
+          "nDPI"
+        ],
+        "summary": "Flow risk names",
+        "operationId": "getNdpiRisks",
+        "description": "Flow risk ids and names, for the flow_risk bitmap of a policy (bit = id).",
+        "responses": {
+          "200": {
+            "description": "Risks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NdpiName"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 1,
+                    "name": "XSS Attack"
+                  },
+                  {
+                    "id": 2,
+                    "name": "SQL Injection"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "error": "group not found"
+        }
+      },
+      "ConfigIssue": {
+        "type": "object",
+        "required": [
+          "line",
+          "message"
+        ],
+        "properties": {
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Line of the policy file (null when not tied to a line)"
+          },
+          "object": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Only for /config/objects: index of the object in the list, from 0 (null for the header line)"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ConfigErrors": {
+        "type": "object",
+        "required": [
+          "errors"
+        ],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigIssue"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigIssue"
+            }
+          }
+        },
+        "example": {
+          "errors": [
+            {
+              "line": 1,
+              "message": "pool 1: policy 7 is not defined"
+            }
+          ],
+          "warnings": [
+            {
+              "line": 2,
+              "message": "policy 0: unknown protocols name 'Foo': rule ignored"
+            }
+          ]
+        }
+      },
+      "Applied": {
+        "type": "boolean",
+        "description": "Only with ?wait=1: true when the change is in force, false when it was not applied within 10 seconds"
+      },
+      "ConfigWritten": {
+        "type": "object",
+        "required": [
+          "etag",
+          "generation",
+          "warnings"
+        ],
+        "properties": {
+          "etag": {
+            "type": "string",
+            "description": "ETag of the new policy file"
+          },
+          "generation": {
+            "type": "integer",
+            "description": "Generation of the change (see /status)"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigIssue"
+            }
+          },
+          "applied": {
+            "$ref": "#/components/schemas/Applied"
+          }
+        },
+        "example": {
+          "etag": "4f0c2a...",
+          "generation": 7,
+          "warnings": [],
+          "applied": true
+        }
+      },
+      "ConfigValid": {
+        "type": "object",
+        "required": [
+          "valid",
+          "warnings"
+        ],
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "const": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigIssue"
+            }
+          }
+        },
+        "example": {
+          "valid": true,
+          "warnings": [
+            {
+              "line": 12,
+              "message": "policy 2: unknown categories name 'Gamez': rule ignored"
+            }
+          ]
+        }
+      },
+      "PolicyFileObject": {
+        "type": "object",
+        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), or a geoip, routing, gateway or routing_policy object. See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
+        "additionalProperties": true
+      },
+      "ConfigObjects": {
+        "type": "object",
+        "required": [
+          "etag",
+          "generation",
+          "comments",
+          "objects"
+        ],
+        "properties": {
+          "etag": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "comments": {
+            "type": "boolean",
+            "description": "The file has comment lines (lost when written back with PUT /config/objects)"
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "line",
+                "kind",
+                "object"
+              ],
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "description": "Line where the object starts"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "pool",
+                    "policy",
+                    "geoip",
+                    "routing",
+                    "gateway",
+                    "routing_policy",
+                    "other"
+                  ]
+                },
+                "object": {
+                  "$ref": "#/components/schemas/PolicyFileObject"
+                }
+              }
+            }
+          }
+        },
+        "example": {
+          "etag": "0afa8ba6...",
+          "generation": 2,
+          "comments": true,
+          "objects": [
+            {
+              "line": 5,
+              "kind": "pool",
+              "object": {
+                "pool": {
+                  "id": 1,
+                  "name": "Kids",
+                  "ip": [
+                    "10.0.1.0/24"
+                  ]
+                },
+                "policy": {
+                  "id": 1
+                }
+              }
+            },
+            {
+              "line": 10,
+              "kind": "policy",
+              "object": {
+                "policy": {
+                  "id": 0,
+                  "name": "Root",
+                  "default_marker": "pass",
+                  "markers": {
+                    "protocols": {
+                      "BitTorrent": "drop"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "ConfigObjectsPut": {
+        "type": "object",
+        "required": [
+          "objects"
+        ],
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyFileObject"
+            },
+            "description": "The objects, in the order they must appear in the file"
+          }
+        }
+      },
+      "Member": {
+        "type": "string",
+        "description": "IPv4 or IPv6 address, network in CIDR notation, or MAC address",
+        "examples": [
+          "10.0.2.7",
+          "10.0.3.0/24",
+          "fd00::/64",
+          "aa:bb:cc:dd:ee:ff"
+        ]
+      },
+      "MemberEntry": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Member"
+          },
+          {
+            "type": "object",
+            "required": [
+              "member"
+            ],
+            "properties": {
+              "member": {
+                "$ref": "#/components/schemas/Member"
+              },
+              "ttl": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 31536000,
+                "description": "Seconds until the member is removed (0 or missing: no expiry)"
+              }
+            }
+          }
+        ]
+      },
+      "MembersAdd": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "member"
+            ],
+            "properties": {
+              "member": {
+                "$ref": "#/components/schemas/Member"
+              },
+              "ttl": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 31536000
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "members"
+            ],
+            "properties": {
+              "members": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/MemberEntry"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "MembersPut": {
+        "type": "object",
+        "required": [
+          "members"
+        ],
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberEntry"
+            }
+          }
+        }
+      },
+      "Generation": {
+        "type": "object",
+        "required": [
+          "generation"
+        ],
+        "properties": {
+          "generation": {
+            "type": "integer"
+          },
+          "applied": {
+            "$ref": "#/components/schemas/Applied"
+          }
+        },
+        "example": {
+          "generation": 11
+        }
+      },
+      "MembersAdded": {
+        "type": "object",
+        "required": [
+          "moved",
+          "generation"
+        ],
+        "properties": {
+          "moved": {
+            "type": "array",
+            "description": "Members that were runtime members of another group",
+            "items": {
+              "type": "object",
+              "required": [
+                "member",
+                "from"
+              ],
+              "properties": {
+                "member": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "integer",
+                  "description": "Previous group"
+                }
+              }
+            }
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "applied": {
+            "$ref": "#/components/schemas/Applied"
+          }
+        },
+        "example": {
+          "moved": [
+            {
+              "member": "10.0.2.7",
+              "from": 12
+            }
+          ],
+          "generation": 8
+        }
+      },
+      "GroupMembers": {
+        "type": "object",
+        "required": [
+          "group",
+          "file",
+          "runtime"
+        ],
+        "properties": {
+          "group": {
+            "type": "integer"
+          },
+          "file": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Members in the policy file"
+          },
+          "runtime": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "member",
+                "added",
+                "expires"
+              ],
+              "properties": {
+                "member": {
+                  "type": "string"
+                },
+                "added": {
+                  "type": "integer",
+                  "description": "Unix time"
+                },
+                "expires": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Unix time, null without TTL"
+                }
+              }
+            }
+          }
+        },
+        "example": {
+          "group": 1,
+          "file": [
+            "10.0.1.0/24",
+            "fd00:0:0:1::/64"
+          ],
+          "runtime": [
+            {
+              "member": "192.168.1.13",
+              "added": 1796294829,
+              "expires": 1796309229
+            }
+          ]
+        }
+      },
+      "Status": {
+        "type": "object",
+        "required": [
+          "uptime",
+          "policy_file",
+          "etag",
+          "generation",
+          "last_change",
+          "errors",
+          "runtime_members",
+          "version"
+        ],
+        "properties": {
+          "uptime": {
+            "type": "integer",
+            "description": "Seconds"
+          },
+          "policy_file": {
+            "type": "string"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "object",
+            "required": [
+              "stored",
+              "applied"
+            ],
+            "properties": {
+              "stored": {
+                "type": "integer",
+                "description": "Last accepted change"
+              },
+              "applied": {
+                "type": "integer",
+                "description": "Last change in force in the packet path"
+              }
+            }
+          },
+          "last_change": {
+            "type": "object",
+            "required": [
+              "channel",
+              "time"
+            ],
+            "properties": {
+              "channel": {
+                "type": "string",
+                "enum": [
+                  "startup",
+                  "sighup",
+                  "zmq",
+                  "rest"
+                ]
+              },
+              "time": {
+                "type": "integer",
+                "description": "Unix time"
+              }
+            }
+          },
+          "errors": {
+            "type": "object",
+            "required": [
+              "policy",
+              "routing_hook",
+              "shaper_hook"
+            ],
+            "properties": {
+              "policy": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Error of the last rejected policy change"
+              },
+              "routing_hook": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shaper_hook": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "runtime_members": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "uptime": 12781,
+          "policy_file": "/etc/nedgelite/rules.conf",
+          "etag": "0afa8ba6...",
+          "generation": {
+            "stored": 2,
+            "applied": 2
+          },
+          "last_change": {
+            "channel": "rest",
+            "time": 1796294829
+          },
+          "errors": {
+            "policy": null,
+            "routing_hook": null,
+            "shaper_hook": null
+          },
+          "runtime_members": 1,
+          "version": "1.0.261202"
+        }
+      },
+      "Lookup": {
+        "type": "object",
+        "required": [
+          "ip",
+          "group",
+          "group_name",
+          "policy",
+          "policy_name",
+          "root_chain",
+          "root_chain_names",
+          "routing_id",
+          "routing_name",
+          "shaping"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "group": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "null: no group, default policy 0"
+          },
+          "group_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the group, null when unnamed or no group"
+          },
+          "member": {
+            "type": "string",
+            "description": "Matching member (only when group is set)"
+          },
+          "member_source": {
+            "type": "string",
+            "enum": [
+              "file",
+              "runtime"
+            ]
+          },
+          "policy": {
+            "type": "integer"
+          },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the policy, null when unnamed"
+          },
+          "root_chain": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Parent policies, nearest first"
+          },
+          "root_chain_names": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Names of the root_chain policies (same order), null when unnamed"
+          },
+          "routing_id": {
+            "type": "integer",
+            "description": "Multi-WAN routing id, 0 = main table"
+          },
+          "routing_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the routing policy, null when unnamed or main table"
+          },
+          "shaping": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "down_kbps",
+                  "up_kbps",
+                  "user"
+                ],
+                "properties": {
+                  "down_kbps": {
+                    "type": "integer"
+                  },
+                  "up_kbps": {
+                    "type": "integer"
+                  },
+                  "user": {
+                    "type": "string",
+                    "enum": [
+                      "address",
+                      "/64 prefix"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "example": {
+          "ip": "10.0.1.10",
+          "group": 1,
+          "group_name": "Kids",
+          "member": "10.0.1.0/24",
+          "member_source": "file",
+          "policy": 1,
+          "policy_name": "Kids",
+          "root_chain": [
+            0
+          ],
+          "root_chain_names": [
+            "Default"
+          ],
+          "routing_id": 0,
+          "routing_name": null,
+          "shaping": {
+            "down_kbps": 5000,
+            "up_kbps": 1000,
+            "user": "address"
+          }
+        }
+      },
+      "SystemInfo": {
+        "type": "object",
+        "required": [
+          "version",
+          "revision",
+          "edition",
+          "kernel",
+          "hostname",
+          "mode",
+          "mode_source",
+          "lan",
+          "wan",
+          "queues",
+          "features"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "kernel": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "bridge",
+              "router",
+              "host",
+              "unknown",
+              null
+            ],
+            "description": "From the netfilter hook of the queued packets; until a packet has been queued, from the configuration (--router: router, --lan and --wan: bridge, --wan: host); null without either"
+          },
+          "mode_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "traffic",
+              "configuration",
+              null
+            ],
+            "description": "Where mode comes from: the queued packets, or the configuration while no packet has been queued"
+          },
+          "lan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queues": {
+            "type": "integer"
+          },
+          "features": {
+            "type": "object",
+            "properties": {
+              "balance_user": {
+                "type": "boolean",
+                "description": "Multi-WAN load balancing per user supported (kernel >= 5.12)"
+              },
+              "shaping": {
+                "type": "boolean",
+                "description": "--shaper-hook configured"
+              },
+              "routing_hook": {
+                "type": "boolean",
+                "description": "Multi-WAN routing script available"
+              },
+              "reeval": {
+                "type": "string",
+                "enum": [
+                  "flush",
+                  "precise",
+                  "off"
+                ]
+              },
+              "ntopng_flows": {
+                "type": "boolean",
+                "description": "Flows exported to ntopng (-z)"
+              },
+              "ntopng_policies": {
+                "type": "boolean",
+                "description": "Policies pushed by ntopng (-p)"
+              },
+              "geoip": {
+                "type": "boolean"
+              },
+              "ui": {
+                "type": "boolean"
+              },
+              "users": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "example": {
+          "version": "1.0.261202",
+          "revision": "855",
+          "edition": "Pro",
+          "kernel": "6.8.0-151-generic",
+          "hostname": "gw1",
+          "mode": "bridge",
+          "mode_source": "traffic",
+          "lan": "lan0",
+          "wan": "wan0",
+          "queues": 1,
+          "features": {
+            "balance_user": true,
+            "shaping": true,
+            "routing_hook": false,
+            "reeval": "flush",
+            "ntopng_flows": false,
+            "ntopng_policies": false,
+            "geoip": true,
+            "ui": true,
+            "users": true
+          }
+        }
+      },
+      "Interface": {
+        "type": "object",
+        "required": [
+          "ifindex",
+          "name",
+          "type",
+          "oper_state",
+          "ipv4",
+          "ipv6",
+          "default_gw",
+          "role",
+          "rx_bytes",
+          "tx_bytes",
+          "rx_bps",
+          "tx_bps"
+        ],
+        "properties": {
+          "ifindex": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mtu": {
+            "type": "integer"
+          },
+          "master_ifindex": {
+            "type": "integer",
+            "description": "Bridge or bond the interface belongs to"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "examples": [
+              "ether",
+              "loopback",
+              "bridge",
+              "veth",
+              "vlan",
+              "bond",
+              "ppp",
+              "wireguard"
+            ]
+          },
+          "oper_state": {
+            "type": "string",
+            "examples": [
+              "up",
+              "down",
+              "unknown"
+            ]
+          },
+          "ipv4": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses with prefix length"
+          },
+          "ipv6": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default_gw": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Next hop of the interface's default route in the main table"
+          },
+          "dhcp": {
+            "type": "null",
+            "description": "Reserved: always null"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "lan",
+              "wan",
+              null
+            ]
+          },
+          "rx_bytes": {
+            "type": "integer",
+            "description": "Bytes received by the interface (counter)"
+          },
+          "tx_bytes": {
+            "type": "integer",
+            "description": "Bytes sent by the interface (counter)"
+          },
+          "rx_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bits per second received over the last second (sampled every second); null until two samples were taken"
+          },
+          "tx_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bits per second sent over the last second; null until two samples were taken"
+          }
+        }
+      },
+      "RoutingStatus": {
+        "type": "object",
+        "required": [
+          "configured",
+          "monitor_running",
+          "gateways",
+          "routing_policies"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "A routing configuration is applied"
+          },
+          "monitor_running": {
+            "type": "boolean",
+            "description": "The gateway monitor (nedgelite-gw-monitor.service) is running"
+          },
+          "gateways": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "dev",
+                "via",
+                "monitor",
+                "state",
+                "since"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "dev": {
+                  "type": "string"
+                },
+                "via": {
+                  "type": "string"
+                },
+                "monitor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Address pinged to check the gateway"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "up",
+                    "down",
+                    "unmonitored"
+                  ]
+                },
+                "since": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Unix time of the last state change"
+                }
+              }
+            }
+          },
+          "routing_policies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "table",
+                "on_all_down",
+                "gateways_in_use"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "table": {
+                  "type": "integer"
+                },
+                "on_all_down": {
+                  "type": "string",
+                  "enum": [
+                    "blackhole",
+                    "main"
+                  ]
+                },
+                "gateways_in_use": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "example": {
+          "configured": true,
+          "monitor_running": true,
+          "gateways": [
+            {
+              "name": "dsl",
+              "dev": "eth1",
+              "via": "203.0.113.1",
+              "monitor": "1.1.1.1",
+              "state": "up",
+              "since": 1796290000
+            }
+          ],
+          "routing_policies": [
+            {
+              "id": 1,
+              "table": 1001,
+              "on_all_down": "blackhole",
+              "gateways_in_use": [
+                "dsl"
+              ]
+            }
+          ]
+        }
+      },
+      "NdpiName": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "NdpiProtocol": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "description": "Default category"
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "user",
+          "role",
+          "idle_timeout"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "description": "(token) for the bearer token"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "readonly"
+            ]
+          },
+          "idle_timeout": {
+            "type": "integer",
+            "description": "Seconds without requests before the session ends"
+          }
+        },
+        "example": {
+          "user": "alice",
+          "role": "admin",
+          "idle_timeout": 1800
+        }
+      },
+      "NotLoggedIn": {
+        "type": "object",
+        "required": [
+          "error",
+          "users_configured"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "users_configured": {
+            "type": "boolean",
+            "description": "false: no user exists yet (create one with nedgelite --add-user)"
+          }
+        }
+      },
+      "Stats": {
+        "type": "object",
+        "required": [
+          "time",
+          "interval",
+          "traffic",
+          "queues",
+          "per_queue",
+          "history"
+        ],
+        "properties": {
+          "time": {
+            "type": "integer",
+            "description": "Time of the reply (epoch)"
+          },
+          "interval": {
+            "type": "integer",
+            "description": "Seconds between two samples (rates are averages over it)"
+          },
+          "traffic": {
+            "type": "object",
+            "description": "Traffic of all the connections, from the periodic dumps of the connection tracking table (includes the connections decided and handled by the kernel). Connections that start and end between two dumps are not counted",
+            "required": [
+              "bps",
+              "pps",
+              "bytes",
+              "packets",
+              "active_connections",
+              "updated"
+            ],
+            "properties": {
+              "bps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Average bits per second between the last two dumps, null until known"
+              },
+              "pps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Average packets per second between the last two dumps, null until known"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bytes since start (both directions)"
+              },
+              "packets": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Packets since start (both directions)"
+              },
+              "active_connections": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Live connections in the connection tracking table at the last dump, null until the first dump"
+              },
+              "updated": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Time of the last dump (epoch), null until the first one"
+              }
+            }
+          },
+          "queues": {
+            "type": "object",
+            "required": [
+              "packets",
+              "bytes",
+              "pps",
+              "passed",
+              "dropped",
+              "inspecting",
+              "kernel_dropped",
+              "user_dropped"
+            ],
+            "properties": {
+              "packets": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Packets received from the queue(s) since start"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bytes of those packets (IP header included)"
+              },
+              "pps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Packets per second received from the queue(s) over the last interval, null until known"
+              },
+              "passed": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Connections decided with a pass verdict since start"
+              },
+              "dropped": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Connections decided with a drop verdict since start"
+              },
+              "inspecting": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Connections being inspected now (detection in progress)"
+              },
+              "kernel_dropped": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Packets dropped by the kernel because the queue was full (nfnetlink_queue queue_dropped)"
+              },
+              "user_dropped": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Packets the kernel could not deliver to nEdge Lite (nfnetlink_queue user_dropped)"
+              }
+            },
+            "description": "Packets handled by nEdge Lite: totals of all the queues"
+          },
+          "per_queue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "packets",
+                "bytes",
+                "pps",
+                "passed",
+                "dropped",
+                "inspecting",
+                "kernel_dropped",
+                "user_dropped"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Queue id"
+                },
+                "packets": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Packets received from the queue(s) since start"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Bytes of those packets (IP header included)"
+                },
+                "pps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Packets per second received from the queue(s) over the last interval, null until known"
+                },
+                "passed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Connections decided with a pass verdict since start"
+                },
+                "dropped": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Connections decided with a drop verdict since start"
+                },
+                "inspecting": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Connections being inspected now (detection in progress)"
+                },
+                "kernel_dropped": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Packets dropped by the kernel because the queue was full (nfnetlink_queue queue_dropped)"
+                },
+                "user_dropped": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Packets the kernel could not deliver to nEdge Lite (nfnetlink_queue user_dropped)"
+                }
+              }
+            }
+          },
+          "history": {
+            "type": "array",
+            "description": "Samples of the last 10 minutes, oldest first",
+            "items": {
+              "type": "object",
+              "required": [
+                "time",
+                "bps",
+                "pps",
+                "queue_pps",
+                "active_connections"
+              ],
+              "properties": {
+                "time": {
+                  "type": "integer"
+                },
+                "bps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Traffic bits per second"
+                },
+                "pps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Traffic packets per second"
+                },
+                "queue_pps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Packets per second received from the queues"
+                },
+                "active_connections": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Live connections"
+                }
+              }
+            }
+          }
+        },
+        "example": {
+          "time": 1764864000,
+          "interval": 5,
+          "traffic": {
+            "bps": 48211000,
+            "pps": 5120,
+            "bytes": 9123456789,
+            "packets": 10234567,
+            "active_connections": 1834,
+            "updated": 1764863998
+          },
+          "queues": {
+            "packets": 412345,
+            "bytes": 98765432,
+            "pps": 310,
+            "passed": 20311,
+            "dropped": 874,
+            "inspecting": 42,
+            "kernel_dropped": 0,
+            "user_dropped": 0
+          },
+          "per_queue": [
+            {
+              "id": 0,
+              "packets": 412345,
+              "bytes": 98765432,
+              "pps": 310,
+              "passed": 20311,
+              "dropped": 874,
+              "inspecting": 42,
+              "kernel_dropped": 0,
+              "user_dropped": 0
+            }
+          ],
+          "history": [
+            {
+              "time": 1764863995,
+              "bps": 48211000,
+              "pps": 5120,
+              "queue_pps": 310,
+              "active_connections": 1834
+            }
+          ]
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid credentials",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "authentication required: bearer token or web UI login"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Read-only user, or a session request without the X-Requested-With: nedgelite header",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "read-only user"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Unknown group, member or endpoint",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "MethodNotAllowed": {
+        "description": "Method not allowed on this endpoint",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "method not allowed"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflict with the policy file",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "10.0.2.0/24 is a policy file member of group 2: change it with PUT /config"
+            }
+          }
+        }
+      },
+      "LengthRequired": {
+        "description": "POST and PUT need a Content-Length",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "Request body too large (1 MB, 16 MB for /config*)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Shutting down, or no answer from the main thread within 30 seconds",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ConfigInvalid": {
+        "description": "The policy file is invalid: nothing written",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ConfigErrors"
+            }
+          }
+        }
+      },
+      "ConfigChanged": {
+        "description": "The policy file changed since it was read (If-Match): nothing written",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ConfigErrors"
+            },
+            "example": {
+              "errors": [
+                {
+                  "line": null,
+                  "message": "the policy file changed (ETag mismatch): read it again"
+                }
+              ],
+              "warnings": []
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "Wait": {
+        "name": "wait",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "enum": [
+            1
+          ]
+        },
+        "description": "1: reply once the change is applied (up to 10 seconds); the reply then has \"applied\""
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "ETag of the policy file the change is based on (quoted or not): 412 if the file changed meanwhile"
+      },
+      "Csrf": {
+        "name": "X-Requested-With",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "nedgelite"
+          ]
+        },
+        "description": "Required with the session cookie on POST, PUT and DELETE (403 without it); not needed with the bearer token"
+      },
+      "GroupId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99999
+        },
+        "description": "Group (pool) id"
+      },
+      "MemberPath": {
+        "name": "member",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Address, network or MAC address; write the / of a network as _ (10.0.3.0_24) or URL-encode it",
+        "example": "10.0.3.0_24"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Token of --http-token-file (at least 16 characters), admin rights"
+      },
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "nedgelite_session",
+        "description": "Session from POST /auth/login, with the user's role. Writes need the X-Requested-With: nedgelite header"
+      }
+    }
+  }
+}

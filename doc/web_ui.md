@@ -1,0 +1,127 @@
+---
+title: "Web UI"
+description: "Manage groups, users, policies, per-user shaping and multi-WAN routing of nEdge Lite from the browser."
+outline: [2, 3]
+---
+# Web UI
+
+nEdge Lite has a web UI to manage its configuration from the browser, without editing the policy file:
+
+- **groups** and their members, including users added at runtime (for example a device that just connected);
+- **policies**: applications, hostnames, countries, flow risks, per-user shaping and routing, with inheritance;
+- **multi-WAN routing**: gateways, routing policies and load balancing;
+- the **policy file** itself, for the changes the forms do not cover.
+
+It also shows the state of nEdge Lite: mode, last change and its errors, gateway states, and which group, policy, routing and shaping apply to an address.
+
+The web UI manages the configuration only: traffic, flows and charts are in [ntopng](/ntopng_integration.md).
+
+## Enabling the Web UI
+
+The web UI is served by nEdge Lite on the [REST API](/rest_api.md) port. The packages install its files in `/usr/share/nedgelite/httpdocs`. In `/etc/nedgelite/nedgelite.conf`:
+
+```text
+--http-port=192.168.1.1:3002
+```
+
+Use the address of a management or LAN interface: never expose the web UI on the WAN. A self-signed certificate is created in `/etc/nedgelite/rest.pem` at the first start; replace it with your own (`--http-cert`) to avoid the browser warning.
+
+Then create the first user on the nEdge Lite host:
+
+```shell
+sudo nedgelite --add-user admin
+```
+
+and open `https://192.168.1.1:3002/` in the browser.
+
+| Option | Meaning |
+|--------|---------|
+| `--http-docroot <path>` | Directory of the web UI files. Default `/usr/share/nedgelite/httpdocs` |
+| `--http-ui on\|off` | Serve the web UI (default `on`). With `off`, only the REST API is served |
+| `--http-users <path>` | Users file. Default `/etc/nedgelite/users` |
+
+## Users
+
+Users log in with a name and a password. They are managed **only from the command line** on the nEdge Lite host, so that an account with access to the web UI cannot create other accounts:
+
+```shell
+sudo nedgelite --add-user alice                    # asks the password twice, role admin
+sudo nedgelite --add-user bob --role readonly
+sudo nedgelite --passwd alice                      # add --role to change the role
+sudo nedgelite --del-user bob
+sudo nedgelite --list-users
+```
+
+| Role | Can |
+|------|-----|
+| `admin` | change everything |
+| `readonly` | see every page; the edit controls are disabled |
+
+Changes to the users take effect at once, without restarting nEdge Lite: deleting a user, or changing its password or role, ends its sessions. A session also ends after 30 minutes without activity (the web UI stops refreshing while its tab is hidden), after 12 hours, and when nEdge Lite restarts. After 5 wrong passwords in a row, logins for that user or from that address are refused for one minute.
+
+See [Users and Sessions](/rest_api.md#users-and-sessions) for the details.
+
+## Pages
+
+| Page | Content |
+|------|---------|
+| Dashboard | mode (from the configuration until the first connection is inspected), queues, number of groups, policies and runtime members, gateways up; traffic (bit/s, packets/s), active connections, packets inspected by nEdge Lite (see [`GET /stats`](/rest_api.md#get-stats)); the network interfaces of the box as ports, with their state (link and activity lights), LAN/WAN role and the bits per second received and sent in the last second, refreshed every second (see [`GET /system/interfaces`](/rest_api.md#get-system-interfaces)); the statistics of each queue; the multi-WAN gateways (state, since when), errors of the last change and of the shaper and routing scripts, enabled features, last change (source, time) |
+| Groups | the groups with their policy, members, shaping and routing; a group's members from the policy file, and its runtime members |
+| Policies | the policies as a tree (children under their parent) and the policy editor |
+| Multi-WAN | load balancing and health check options, gateways with their live state, routing policies |
+| Lookup | the group, policy, routing and per-user shaping of an IP address |
+| Policy File | the policy file as text: validate, apply, download, upload |
+| System | version, edition, kernel, mode, interfaces with their addresses and default gateways |
+| REST API | the [REST API](/rest_api.md) reference and tester, from the API's OpenAPI document: the endpoints by category, with search and method filters; for an endpoint, its parameters, request body (with an example), documented responses, **Send** (runs it with your session; read-only users: `GET` only; changes are applied at once, without the draft) and **Copy curl** (the same request with the bearer token, for scripts) |
+
+The top bar shows whether the last saved change is applied (hidden while there are unsaved changes), the unsaved changes (see below), the theme switch (light, dark or as the system) and the user menu.
+
+![The Dashboard of a router with two WANs](img/web_ui_dashboard.png "The Dashboard: traffic, active connections and the packets handled by each queue")
+
+## Changing the Configuration
+
+Every change to the policy file reloads the rules, runs the [shaping](/shaping.md) and [routing](/multiwan.md) scripts and re-evaluates the live connections, which by default are deleted and inspected again (see [Existing Connections](/policies.md#existing-connections)). The Groups, Policies and Multi-WAN pages therefore collect the changes in a **draft**, applied all together:
+
+1. Make the changes on the pages. The top bar shows **N unsaved changes · Review**, and the changed objects are marked **Not applied**.
+2. **Review** lists the changes, field by field, and checks them with nEdge Lite: errors are shown under the object they refer to.
+3. **Apply** writes the new policy file and waits until it is in force. **Discard changes** drops the draft.
+
+If the policy file is changed meanwhile by someone else (another browser, a script using the REST API, a reload, or ntopng when it pushes policies), the draft is not applied over it: reload the page and redo the changes. Without unsaved changes the pages reload by themselves.
+
+The web UI writes the policy file one object per line: **comments are lost** (the review warns when the file has some). The Policy File page edits the text and keeps them.
+
+When nEdge Lite receives policies from ntopng (`-p`), the Groups and Policies pages show a warning: each ntopng push replaces the groups and the policies, while per-user shaping, routing and the runtime members are kept.
+
+## Runtime Members
+
+The **Runtime members** section of a group adds and removes members at once, without changing the policy file: for example the address of a device that just got a DHCP lease, with an expiry. Runtime members are kept in memory only and are lost when nEdge Lite restarts. An address that is a runtime member of another group is moved, and the web UI says so. A [DHCP server or another system](/rest_api.md#dhcp-integration-example) can manage them through the REST API.
+
+## Policies
+
+The Policies page lists the policies as a tree, with their default action, number of rules, per-user shaping, routing policy and groups:
+
+![The Policies page](img/web_ui_policies.png "Policies: Staff, Kids and Guests inherit from the Default policy")
+
+Click a policy to open the policy editor. It has a tab for each part of a policy:
+
+- **General**: name, parent policy, default action.
+- **Applications**: protocol and category rules. The names are suggested from nDPI.
+- **Hostnames**, **Geography** (countries, continents, autonomous systems) and **Flow risks**.
+- **Shaping**: inherit the parent's per-user limit, set one, or remove it.
+- **Routing**: the routing policy of the users of the policy, or the parent's.
+
+Rules inherited from the parent policies are shown greyed, with the policy they come from. **Override** adds a rule of the policy itself with the opposite action. See [Policy Rules](/policies.md) for how the rules are evaluated.
+
+![The policy editor, Applications tab](img/web_ui_policy.png "The Applications tab of the Kids policy: its own protocol and category rules, and the rules inherited from the Default policy")
+
+## Troubleshooting
+
+- **The browser shows `{"error":"web UI not installed"}`**: the files are not in `/usr/share/nedgelite/httpdocs` (or in `--http-docroot`). nEdge Lite logs `Web UI not installed (...)` at startup.
+- **The login page says there are no users**: create one with `nedgelite --add-user` on the host, then reload the page.
+- **"Too many failed logins"**: wait one minute. Failed logins are logged with the user and the address.
+- **"The policy file was changed elsewhere"**: reload, then redo the unsaved changes.
+
+## Next Steps
+
+- [REST API](/rest_api.md): the same operations from scripts
+- [Per-User Shaping](/shaping.md) and [Multi-WAN Routing](/multiwan.md)

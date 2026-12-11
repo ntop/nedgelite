@@ -1,48 +1,49 @@
 {
  "sidebar": [
   {
-   "text": "User's Guide",
+   "text": "Getting Started",
    "items": [
-    {
-     "text": "Introduction",
-     "link": "/introduction"
-    },
-    {
-     "text": "Installation",
-     "link": "/install"
-    },
-    {
-     "text": "Quick Start Guide",
-     "link": "/quick_start"
-    },
-    {
-     "text": "Netfilter Setup",
-     "link": "/netfilter_setup"
-    },
-    {
-     "text": "Configuration",
-     "link": "/configuration"
-    },
-    {
-     "text": "Policy Rules",
-     "link": "/policies"
-    },
-    {
-     "text": "ntopng Integration",
-     "link": "/ntopng_integration"
-    },
-    {
-     "text": "Advanced Features",
-     "link": "/advanced"
-    },
-    {
-     "text": "Troubleshooting",
-     "link": "/troubleshooting"
-    },
-    {
-     "text": "License Management",
-     "link": "/license"
-    }
+    { "text": "Introduction", "link": "/introduction" },
+    { "text": "Installation", "link": "/install" },
+    { "text": "Quick Start Guide", "link": "/quick_start" }
+   ]
+  },
+  {
+   "text": "Configuration",
+   "items": [
+    { "text": "Choosing a Mode", "link": "/modes" },
+    { "text": "Bridge Mode", "link": "/bridge_mode" },
+    { "text": "Router Mode", "link": "/router_mode" },
+    { "text": "Multi-WAN Routing", "link": "/multiwan" },
+    { "text": "Host Mode", "link": "/host_mode" },
+    { "text": "Managing the Service", "link": "/service" }
+   ]
+  },
+  {
+   "text": "Policies and Features",
+   "items": [
+    { "text": "Policy Rules", "link": "/policies" },
+    { "text": "Per-User Shaping", "link": "/shaping" },
+    { "text": "Web UI", "link": "/web_ui" },
+    { "text": "ntopng Integration", "link": "/ntopng_integration" }
+   ]
+  },
+  {
+   "text": "Advanced Configuration",
+   "items": [
+    { "text": "Custom Netfilter Setup", "link": "/netfilter_setup" },
+    { "text": "Running Without systemd", "link": "/manual_start" },
+    { "text": "Performance Tuning", "link": "/performance" },
+    { "text": "Connection Labels", "link": "/labels" }
+   ]
+  },
+  {
+   "text": "Reference",
+   "items": [
+    { "text": "Command-Line Options", "link": "/configuration" },
+    { "text": "REST API", "link": "/rest_api" },
+    { "text": "Troubleshooting", "link": "/troubleshooting" },
+    { "text": "License Management", "link": "/license" }
    ]
   }
  ]
