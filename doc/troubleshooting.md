@@ -377,7 +377,7 @@ With the [REST API](/rest_api.md) enabled, `POST /api/v1/config/validate` checks
 
 4.  **Country, continent or ASN markers never match**:
 
-    They require a `geoip` line in the policy file (see [GeoIP Databases](/policies.md#geoip-databases)).
+    They require the GeoIP databases, given with the `--geoip-city` and `--geoip-asn` options (see [GeoIP Databases](/policies.md#geoip-databases)). A `geoip` object in the policy file is ignored since these options exist: look for the warning `'geoip' ignored` in the log.
 
 5.  **Pool not matching traffic**:
 

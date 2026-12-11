@@ -251,7 +251,7 @@ An invalid file gets `400` with `errors` and `warnings`, as for `PUT /config`.
 
 ### GET /config/objects {#get-config-objects}
 
-Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `geoip`, `routing`, `gateway`, `routing_policy`), plus the ETag, the generation and whether the file has comments.
+Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `routing`, `gateway`, `routing_policy`, `blacklists`, or `geoip`, `category_file`, `custom_protocols` for the ignored [objects moved to options](/policies.md#files-moved-to-options)), plus the ETag, the generation and whether the file has comments.
 
 ```shell
 curl -sk -H "$AUTH" $API/config/objects
@@ -503,7 +503,7 @@ Version, edition, kernel, host name, mode (`bridge`, `router` or `host`, detecte
 | `reeval` | re-evaluation mode (`flush`, `precise`, `off`) |
 | `ntopng_flows` | flows exported to ntopng (`-z`) |
 | `ntopng_policies` | policies pushed by ntopng (`-p`) |
-| `geoip` | the policy file has a `geoip` object |
+| `geoip` | GeoIP databases loaded (`--geoip-city`): country, continent and ASN markers can match |
 | `ui`, `users` | web UI installed, users configured |
 | `balance_user` | multi-WAN load balancing per user supported (kernel 5.12 or later) |
 

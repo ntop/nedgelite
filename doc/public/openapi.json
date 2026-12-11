@@ -1483,7 +1483,7 @@
       },
       "PolicyFileObject": {
         "type": "object",
-        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), or a geoip, routing, gateway or routing_policy object. See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
+        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), or a routing, gateway or routing_policy object (blacklists objects are passed to the rules engine; geoip, category_file and custom_protocols objects of older versions are kept but ignored: they are command-line options now). See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
         "additionalProperties": true
       },
       "ConfigObjects": {
@@ -1525,6 +1525,9 @@
                     "pool",
                     "policy",
                     "geoip",
+                    "category_file",
+                    "custom_protocols",
+                    "blacklists",
                     "routing",
                     "gateway",
                     "routing_policy",
@@ -2156,7 +2159,8 @@
                 "description": "Policies pushed by ntopng (-p)"
               },
               "geoip": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "GeoIP databases loaded (--geoip-city): country, continent and ASN markers can match"
               },
               "ui": {
                 "type": "boolean"

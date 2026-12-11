@@ -30,7 +30,7 @@ The first two are rules of the [setup scripts](/netfilter_setup.md#the-setup-scr
 
 A policy file is a sequence of JSON objects. Each object can be written on a single line (newline-delimited JSON, the format used by ntopng) or span several lines. Lines starting with `#` are comments, and empty lines are ignored.
 
-Each object is a pool definition, a policy definition, the GeoIP configuration (see [GeoIP Databases](#geoip-databases)), or one of the routing objects `routing`, `gateway` and `routing_policy` (see [Multi-WAN Routing](/multiwan.md)).
+Each object is a pool definition, a policy definition, or one of the routing objects `routing`, `gateway` and `routing_policy` (see [Multi-WAN Routing](/multiwan.md)). The files used by nDPI (custom protocols, custom categories and GeoIP databases) are not part of the policy file: they are given with [command-line options](/configuration.md#policy-options) (see [Files Moved to Options](#files-moved-to-options)).
 
 ### Basic Structure
 
@@ -304,6 +304,54 @@ Filter by application category (nDPI categories). Each protocol belongs to exact
 
 Check which category a protocol belongs to with `nedgelite -H` before relying on a category: for example, streaming services are split across `Media`, `Video`, `Streaming` and `Music`.
 
+### Custom Categories
+
+Hostnames and IP addresses can be assigned to a category with a custom categories file, so that the `categories` markers apply to them: for example to block a list of gaming or malware domains with `"Game": "drop"` or `"Malware": "drop"`. The file uses the nDPI format: one entry per line, a hostname, an IP address or a network, a **tab**, and the category id (listed by `nedgelite -H`, for example `8` for `Game`); `#` comments.
+
+```text
+# <hostname or IP>	<category id>
+games.example.com	8
+203.0.113.0/24	100
+```
+
+Load it with the `--category-file` [option](/configuration.md#policy-options), which can be repeated for several files (with the service, add `--category-file=/etc/nedgelite/categories.txt` to the configuration file). A hostname also matches its subdomains. The files are read at startup: restart nEdge Lite after changing them. The log shows `Loaded category file ... (N entries)`.
+
+Custom categories take precedence over the category of the detected protocol, for the hostnames (HTTP `Host`, TLS/QUIC SNI) and the addresses that they list.
+
+### Custom Protocols
+
+Protocols that nDPI does not know, such as an internal application, can be defined in a custom protocols file and then used by name in the `protocols` markers, like the built-in ones. The file uses the nDPI format, the same as ntopng's `--ndpi-protocols` option: one protocol per line, `#` comments.
+
+```text
+# Hostname (HTTP Host, TLS/QUIC SNI, DNS name); subdomains match too
+host:"intranet.example.com",host:"wiki.example.com"@Intranet
+
+# IP address or network, with an optional port
+ip:192.0.2.10/32:443@Billing
+ipv6:[2001:db8::10]@Billing
+
+# TCP/UDP port
+tcp:8081,tcp:8181@BackupAgent
+
+# Optional fixed protocol id (up to 65535, away from the nDPI ids) and category (cat=<id>)
+tcp:9200@Elasticsearch=59000,cat=5
+```
+
+Load the file with the `--ndpi-protocols` [option](/configuration.md#policy-options) (with the service, add `--ndpi-protocols=/etc/nedgelite/protos.txt` to the configuration file), then use the names in the policies:
+
+```json
+"protocols": {
+  "Intranet": "pass",
+  "BackupAgent": "drop"
+}
+```
+
+- A hostname protocol is detected on top of its master protocol, for example `TLS.Intranet`: a marker on `Intranet` applies to it.
+- The file is read once at startup: restart nEdge Lite after changing it. Check that the protocols are loaded with `nedgelite -H --ndpi-protocols <file>` (they are listed with the others) or with the log line `Loaded nDPI protocols file ... (N custom protocols)`. Invalid lines are skipped.
+- When the policies are pushed by ntopng, give nEdge Lite the same file as ntopng's `--ndpi-protocols`, so that the protocol names match.
+- The custom protocols are also listed by `GET /api/v1/ndpi/protocols` of the [REST API](/rest_api.md) and by the web UI.
+
+
 ### Hostnames
 
 Filter by the server name seen by nDPI: the HTTP `Host` header, the TLS/QUIC SNI, or the name queried in a DNS request.
@@ -415,21 +463,36 @@ Risks are evaluated on the packets seen until the verdict, which is usually take
 
 ### GeoIP Databases
 
-Country, continent and ASN markers need MaxMind-format (`.mmdb`) GeoIP databases, for example the free [DB-IP Lite](https://db-ip.com/db/lite.php) or MaxMind GeoLite2 databases. Declare them with a `geoip` line in the policy file:
+Country, continent and ASN markers need MaxMind-format (`.mmdb`) GeoIP databases, for example the free [DB-IP Lite](https://db-ip.com/db/lite.php) or MaxMind GeoLite2 databases. Give them with the `--geoip-city` and `--geoip-asn` [options](/configuration.md#policy-options):
 
-```json
-{
-  "geoip": {
-    "city": "/usr/share/nedgelite/dbip-country-lite.mmdb",
-    "asn": "/usr/share/nedgelite/dbip-asn-lite.mmdb"
-  }
-}
+```shell
+sudo nedgelite -q 0 --geoip-city /usr/share/nedgelite/dbip-country-lite.mmdb \
+                    --geoip-asn /usr/share/nedgelite/dbip-asn-lite.mmdb
 ```
 
-- `city`: country/city database, used for countries and continents. A country database is enough.
-- `asn`: ASN database, used for ASN markers.
+With the service, add them to the configuration file:
 
-Without the `geoip` line, country, continent and ASN markers never match. Check the nEdge Lite log at startup: `Succesfully loaded GeoIP` confirms that the databases are in use, while `nDPI compiled without GeoIP support` means that this build cannot use them.
+```text
+--geoip-city=/usr/share/nedgelite/dbip-country-lite.mmdb
+--geoip-asn=/usr/share/nedgelite/dbip-asn-lite.mmdb
+```
+
+- `--geoip-city`: country or city database, used for countries and continents. A country database is enough.
+- `--geoip-asn`: ASN database, used for ASN markers (needs `--geoip-city`).
+
+Without them, country, continent and ASN markers never match. The databases are read at startup: restart nEdge Lite after updating them. The log shows `Loaded GeoIP databases [city: ...][ASN: ...]`. nEdge Lite exits if a database cannot be loaded, or if its nDPI library was built without GeoIP support.
+
+### Files Moved to Options
+
+Earlier versions read some nDPI files from objects of the policy file. These objects are still accepted, so that older files and ntopng pushes remain valid, but they are **ignored**, with a validation warning such as `line 1: 'geoip' ignored: use the --geoip-city / --geoip-asn option`. Move them to the options:
+
+| Policy file object (ignored) | Option |
+|------------------------------|--------|
+| `{"geoip": {"city": "<path>", "asn": "<path>"}}` | `--geoip-city <path>`, `--geoip-asn <path>` |
+| `{"category_file": "<path>"}` | `--category-file <path>` |
+| `{"custom_protocols": "<path>"}` | `--ndpi-protocols <path>` |
+
+The objects can then be removed from the policy file.
 
 ## Quick Recipes
 
@@ -487,15 +550,9 @@ Block social media, video streaming, gaming and P2P; allow business applications
 
 ### Guest WiFi Policy
 
-Restricted access for guest users: block P2P, VPNs and remote access, and connections to some countries:
+Restricted access for guest users: block P2P, VPNs and remote access, and connections to some countries (needs the [GeoIP databases](#geoip-databases)):
 
 ```json
-{
-  "geoip": {
-    "city": "/usr/share/nedgelite/dbip-country-lite.mmdb",
-    "asn": "/usr/share/nedgelite/dbip-asn-lite.mmdb"
-  }
-}
 {
   "pool": {
     "id": 2,
@@ -606,15 +663,9 @@ As the application protocol is checked before its master protocol, add `drop` ma
 
 ### Geographic Restrictions
 
-Block traffic to and from some countries for every host, using the default policy:
+Block traffic to and from some countries for every host, using the default policy (needs the [GeoIP databases](#geoip-databases)):
 
 ```json
-{
-  "geoip": {
-    "city": "/usr/share/nedgelite/dbip-country-lite.mmdb",
-    "asn": "/usr/share/nedgelite/dbip-asn-lite.mmdb"
-  }
-}
 {
   "policy": {
     "id": 0,
@@ -817,7 +868,7 @@ nEdge Lite keeps its policies in one file, set with `-r` (default `/etc/nedgelit
 The file can be changed in three ways:
 
 - **Edit it** and reload: `sudo systemctl reload nedgelite` (or `sudo kill -HUP $(pidof nedgelite)` without the service).
-- **ntopng**: policies pushed by ntopng (`-p`) are **written to the file**, replacing its pools and policies. What ntopng does not manage is kept from the current file: the `shaping` and `routing_policy` keys of the policies with the same id, the routing objects and the `geoip` line (each only when the push has none). Everything else, including comments, is replaced by the push. See [ntopng Integration](/ntopng_integration.md).
+- **ntopng**: policies pushed by ntopng (`-p`) are **written to the file**, replacing its pools and policies. What ntopng does not manage is kept from the current file: the `shaping` and `routing_policy` keys of the policies with the same id, and the routing objects (each only when the push has none). Everything else, including comments, is replaced by the push. See [ntopng Integration](/ntopng_integration.md).
 - **REST API**: `PUT /api/v1/config` replaces the file (see [REST API](/rest_api.md)). Group members can also be added at runtime, without changing the file.
 
 When ntopng pushes are enabled (`-p`) or the REST API is used, the file is rewritten: do not point `-r` to a file that is part of a package (such as the examples in `/usr/share/nedgelite/rules`).
@@ -839,7 +890,7 @@ Every new version of the file is checked as a whole before it is applied: JSON s
   Invalid policy file /etc/nedgelite/rules.conf: running policy kept
   ```
 
-- **Warnings** do not reject the file: the part concerned is ignored or limited. For example, an unknown protocol, category, country or continent name (the rule is ignored), or a pool with MAC members whose policy has [per-user shaping](/shaping.md) (MAC members are not shaped).
+- **Warnings** do not reject the file: the part concerned is ignored or limited. For example, an unknown protocol, category, country or continent name (the rule is ignored), an object [moved to an option](#files-moved-to-options), or a pool with MAC members whose policy has [per-user shaping](/shaping.md) (MAC members are not shaped).
 
   ```text
   /etc/nedgelite/rules.conf: line 9: policy 2: unknown protocol name 'Facebok': rule ignored

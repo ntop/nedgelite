@@ -146,6 +146,30 @@ Maximum number of pools and policies in the policy file, 1–65535. Default: 16 
 sudo nedgelite -q 0 --max-pools 256 --max-policies 64
 ```
 
+**--ndpi-protocols \<path\>**
+
+nDPI custom protocols file, in the format of ntopng's `--ndpi-protocols`: new protocols defined by hostname, IP address or port, usable by name in the `protocols` markers (see [Custom Protocols](/policies.md#custom-protocols)). The file is read once at startup: restart nEdge Lite after changing it. A file that cannot be read makes nEdge Lite exit.
+
+```shell
+sudo nedgelite -q 0 --ndpi-protocols /etc/nedgelite/protos.txt
+```
+
+**--category-file \<path\>**
+
+nDPI custom categories file: hostnames and IP addresses assigned to a category, for the `categories` markers (see [Custom Categories](/policies.md#custom-categories)). Can be repeated. Read at startup; a file that cannot be read makes nEdge Lite exit.
+
+```shell
+sudo nedgelite -q 0 --category-file /etc/nedgelite/categories.txt
+```
+
+**--geoip-city \<path\>**, **--geoip-asn \<path\>**
+
+GeoIP databases (`.mmdb`) for the `countries` and `continents` markers (`--geoip-city`, a country database is enough) and the `asn` markers (`--geoip-asn`, needs `--geoip-city`). See [GeoIP Databases](/policies.md#geoip-databases). Read at startup; a database that cannot be loaded makes nEdge Lite exit.
+
+```shell
+sudo nedgelite -q 0 --geoip-city /usr/share/nedgelite/dbip-country-lite.mmdb --geoip-asn /usr/share/nedgelite/dbip-asn-lite.mmdb
+```
+
 ## Shaping and Routing Options
 
 **--shaper-hook \<path\>**
