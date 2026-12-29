@@ -312,7 +312,7 @@ A valid list gets `{"valid": true, "warnings": [...]}`.
 
 Runtime members are added to a group of the policy file without changing the file: typically the address of a device that just got a DHCP lease, or of a user that just logged in.
 
-- A member is an IPv4 or IPv6 address, a network in CIDR notation, or a MAC address.
+- A member is an IPv4 or IPv6 address, a network in CIDR notation (not `/0`), or a MAC address.
 - `ttl` (seconds, optional, up to one year) removes the member automatically when it expires, for example after the DHCP lease time, so a missed release does not leave it behind.
 - An address is in one group at a time: adding a runtime member that is already a runtime member of another group **moves** it.
 - A member that is in the **file** of another group cannot be added (`409`), and file members cannot be removed here (`409`): change them in the policy file. An address inside a network of another group's file member is allowed: the most specific member wins.

@@ -75,7 +75,7 @@ Pools group IP addresses and/or MAC addresses for policy application.
 
 - `id`: Unique pool identifier (integer)
 - `name`: Descriptive pool name (string)
-- `ip`: Array of IP addresses or ranges in CIDR notation (IPv4 or IPv6). An address without a prefix length matches that single host.
+- `ip`: Array of IP addresses or ranges in CIDR notation (IPv4 or IPv6). An address without a prefix length matches that single host. `/0` is not accepted: the hosts in no pool have policy 0.
 - `mac`: Array of MAC addresses (format: "AA:BB:CC:DD:EE:FF")
 - `policy.id`: ID of the policy to apply to this pool. The policy must be defined in the same file.
 
