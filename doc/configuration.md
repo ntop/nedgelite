@@ -162,6 +162,10 @@ nDPI custom categories file: hostnames and IP addresses assigned to a category, 
 sudo nedgelite -q 0 --category-file /etc/nedgelite/categories.txt
 ```
 
+**--blacklist-dir \<path\>**
+
+Directory where the [blacklists](/policies.md#blacklists) with a `url` are saved, created if missing. Default: `/var/lib/nedgelite/lists`.
+
 **--geoip-city \<path\>**, **--geoip-asn \<path\>**
 
 GeoIP databases (`.mmdb`) for the `countries` and `continents` markers (`--geoip-city`, a country database is enough) and the `asn` markers (`--geoip-asn`, needs `--geoip-city`). See [GeoIP Databases](/policies.md#geoip-databases). Read at startup; a database that cannot be loaded makes nEdge Lite exit.

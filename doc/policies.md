@@ -179,6 +179,7 @@ Policies define filtering rules based on protocols, categories, hostnames, count
       "asn":        { "<asn_number>": "<marker>", ... }
     },
     "flow_risk": { "risks": [<risk_id>, ...], "marker": "<marker>" },
+    "blacklist": "<drop or off>",
     "default_marker": "<marker>",
     "shaping": { "per_user": { "down_kbps": <rate>, "up_kbps": <rate> } },
     "routing_policy": { "id": <routing_policy_id> }
@@ -193,6 +194,7 @@ Policies define filtering rules based on protocols, categories, hostnames, count
 - `name`: Descriptive policy name (string)
 - `markers`: Object containing filtering rules (required, can be empty: `{}`). Every key inside it is optional.
 - `flow_risk`: Optional rule on nDPI flow risks (see [Flow Risks](#flow-risks))
+- `blacklist`: Optional, `"drop"` or `"off"`: drop the connections matching the [blacklists](#blacklists). Inherited from the parent policy when missing; off when no policy of the chain has it.
 - `default_marker`: Action for traffic that matches no marker (required).
 - `shaping`: Optional download/upload limit of each user of the policy (see [Per-User Shaping](/shaping.md)). Inherited from the parent policy when missing.
 - `routing_policy`: Optional WAN selection for the users of the policy, in router mode (see [Multi-WAN Routing](/multiwan.md)). Inherited from the parent policy when missing.
@@ -225,14 +227,15 @@ A common setup uses the default policy `0` for the rules that apply to everybody
 
 For each connection, the markers of the selected policy are checked in this order:
 
-1.  Countries, continents and ASN: a `drop` match blocks the connection
-2.  Flow risks: a `drop` match blocks the connection
-3.  Hostnames: a `drop` match blocks the connection
-4.  Protocols: the application protocol is checked first, then its master protocol (for example `YouTube`, then `TLS` for a `TLS.YouTube` connection). A match decides the verdict, whether `pass` or `drop`.
-5.  Categories: a `drop` match blocks the connection
-6.  Otherwise, the connection is passed if any of the checks above matched a `pass` marker, or else it gets the `default_marker`.
+1.  [Blacklists](#blacklists), when the policy has `"blacklist": "drop"`: a match blocks the connection
+2.  Countries, continents and ASN: a `drop` match blocks the connection
+3.  Flow risks: a `drop` match blocks the connection
+4.  Hostnames: a `drop` match blocks the connection
+5.  Protocols: the application protocol is checked first, then its master protocol (for example `YouTube`, then `TLS` for a `TLS.YouTube` connection). A match decides the verdict, whether `pass` or `drop`.
+6.  Categories: a `drop` match blocks the connection
+7.  Otherwise, the connection is passed if any of the checks above matched a `pass` marker, or else it gets the `default_marker`.
 
-As a consequence, a protocol marker overrides a category marker (for example, `"categories": {"SocialNetwork": "drop"}` with `"protocols": {"Facebook": "pass"}` passes Facebook, while the other social networks are dropped). Protocol markers cannot override a `drop` from countries, flow risks or hostnames.
+As a consequence, a protocol marker overrides a category marker (for example, `"categories": {"SocialNetwork": "drop"}` with `"protocols": {"Facebook": "pass"}` passes Facebook, while the other social networks are dropped). Protocol markers cannot override a `drop` from countries, flow risks or hostnames. No marker overrides a blacklist match: use the [exceptions](#blacklist-exceptions).
 
 ## Filtering Criteria
 
@@ -482,6 +485,64 @@ With the service, add them to the configuration file:
 
 Without them, country, continent and ASN markers never match. The databases are read at startup: restart nEdge Lite after updating them. The log shows `Loaded GeoIP databases [city: ...][ASN: ...]`. nEdge Lite exits if a database cannot be loaded, or if its nDPI library was built without GeoIP support.
 
+## Blacklists
+
+Lists of IP addresses, networks and hostnames whose connections are dropped, whatever their protocol. Each list is declared by a `blacklist` object of the policy file, and is either a local file or downloaded from a URL:
+
+```json
+{"blacklist": {"name": "Attackers", "path": "/etc/nedgelite/attackers.txt", "format": "ip"}}
+{"blacklist": {"name": "Malware sites", "url": "https://lists.example.com/malware.txt", "format": "domain", "interval": 86400}}
+```
+
+- `name`: unique name, reported in the log (string, up to 64 characters)
+- `url`: `http://` or `https://` address of the list, see [Downloaded Lists](#downloaded-lists)
+- `interval`: with `url`, seconds between two downloads (3600 to 2592000, default 86400: every day at midnight)
+- `path`: a local file, instead of `url`. If it cannot be read, a warning is logged and the list is not loaded.
+- `format`: one entry per line, `#` and `;` start a comment:
+    - `ip`: an address or a network (IPv4 or IPv6)
+    - `ip_csv`: comma-separated fields, the first address of the line is used
+    - `domain`: a hostname
+    - `hosts`: hosts file, an address (ignored) followed by hostnames
+- `enabled`: optional, `false` to keep the object without loading the list
+
+The lists apply to the policies with `"blacklist": "drop"` and to their children, unless these have `"blacklist": "off"`:
+
+```json
+{"policy": {"id": 0, "name": "Default", "blacklist": "drop", "markers": {}, "default_marker": "pass"}}
+```
+
+- **Addresses** match on either end of the connection, which is dropped on its first packet. Private, loopback, link-local and multicast addresses never match, and networks larger than `/8` (IPv4) or `/19` (IPv6) are skipped.
+- **Hostnames** match with their subdomains, on the HTTP `Host`, the TLS/QUIC SNI and DNS queries. The first packets of the connection pass, until the name is seen. A connection that does not show its hostname matches by address only.
+- Only TCP and UDP are inspected: for example, a ping to a listed address passes.
+
+The log shows the number of entries of each list at startup, and the list that blocked a connection with `-v` (`[blacklist: Attackers]`).
+
+After changing a local file, reload the policy with `systemctl reload nedgelite`. New lists, loaded or [downloaded](#downloaded-lists), apply to new connections: the ones already open keep their verdict, so that an update adds no load however many they are. To apply the lists to all of them, flush the connection tracking table with `sudo conntrack -F` (all connections are inspected again).
+
+### Downloaded Lists
+
+Lists with a `url` are downloaded in the background, and again after each `interval`, without interrupting the traffic. With the default interval of one day, they are updated every day at midnight (local time), or at the next start if nEdge Lite was not running. The last copy is saved in `/var/lib/nedgelite/lists` ([`--blacklist-dir`](/configuration.md#policy-options)) and used at the next start, so the network is not needed to start with the lists in force. A new list is enforced when its first download ends.
+
+A download replaces the saved copy only if it is complete and valid. If the server cannot be reached, or returns an error, a web page, a file without valid entries or one larger than 64 MB, the previous copy stays in use and a warning is logged:
+
+```text
+Blacklist 'Malware sites': download failed: HTTP status 503 (previous copy kept, next try in 60 minutes)
+```
+
+`systemctl reload nedgelite` retries the failed downloads at once. With the [REST API](/rest_api.md#get-blacklists), the state of each list, the connections it dropped and a download on demand are available too.
+
+Prefer `https`: over `http`, the content of the list can be changed on the way. Check the terms of use of the lists too, as some do not allow commercial use.
+
+### Blacklist Exceptions
+
+One `blacklist_exceptions` object with the addresses, networks and hostnames (with their subdomains) that are never treated as listed, for the wrong entries of a list:
+
+```json
+{"blacklist_exceptions": ["198.51.100.7", "good.example.com"]}
+```
+
+A hostname exception does not cover the addresses of the host: if they are listed too, add them.
+
 ### Files Moved to Options
 
 Earlier versions read some nDPI files from objects of the policy file. These objects are still accepted, so that older files and ntopng pushes remain valid, but they are **ignored**, with a validation warning such as `line 1: 'geoip' ignored: use the --geoip-city / --geoip-asn option`. Move them to the options:
@@ -493,6 +554,8 @@ Earlier versions read some nDPI files from objects of the policy file. These obj
 | `{"custom_protocols": "<path>"}` | `--ndpi-protocols <path>` |
 
 The objects can then be removed from the policy file.
+
+The `{"blacklists": ["<url>", ...]}` object of earlier versions, which had no effect on the traffic, is ignored too: use [`blacklist`](#blacklists) objects.
 
 ## Quick Recipes
 
@@ -900,7 +963,7 @@ To check a file before installing it, use `POST /api/v1/config/validate` of the 
 
 ### Existing Connections
 
-The verdict is taken once per connection, when protocol detection completes, and then enforced by the kernel. When the policies change, nEdge Lite finds the live connections that may be affected: those whose pool changed (for example an address moved to another pool) and those whose policy was edited, including changes inherited from a parent policy. What happens to them is selected with `--reeval`:
+The verdict is taken once per connection, when protocol detection completes, and then enforced by the kernel. When the policies change, nEdge Lite finds the live connections that may be affected: those whose pool changed (for example an address moved to another pool) and those whose policy was edited, including changes inherited from a parent policy. Changes to the [blacklists](#blacklists) alone apply to new connections only. What happens to the affected connections is selected with `--reeval`:
 
 - **`flush`** (default): their connection tracking entries are deleted. Their next packet is inspected again and gets a verdict from the new policies. Detection on a connection already in progress is less accurate (it often relies on guessing), and in router mode the NAT mapping is lost, so most applications reconnect. Applications that reconnect get a correct verdict.
 

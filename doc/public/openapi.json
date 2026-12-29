@@ -45,6 +45,9 @@
       "name": "Status"
     },
     {
+      "name": "Blacklists"
+    },
+    {
       "name": "System"
     },
     {
@@ -1061,7 +1064,7 @@
         ],
         "summary": "Look up an address",
         "operationId": "lookup",
-        "description": "Group, member, policy, routing id and per-user shaping that apply to an IP address, with the names of the group, policies and routing policy (IP members only, MAC members are not considered).",
+        "description": "Group, member, policy, routing id and per-user shaping that apply to an IP address, with the names of the group, policies and routing policy (IP members only, MAC members are not considered), and the blacklist with the address.",
         "responses": {
           "200": {
             "description": "Lookup",
@@ -1104,6 +1107,131 @@
             "example": "10.0.1.10"
           }
         ]
+      }
+    },
+    "/blacklists": {
+      "get": {
+        "tags": [
+          "Blacklists"
+        ],
+        "summary": "Blacklists and their state",
+        "operationId": "getBlacklists",
+        "description": "The blacklists of the running policy, with the entries in force, the state of the downloads and the connections dropped, and the policies that use them.",
+        "responses": {
+          "200": {
+            "description": "Blacklists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Blacklists"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/blacklists/{name}/refresh": {
+      "parameters": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "description": "Name of the blacklist, URL encoded",
+          "schema": {
+            "type": "string"
+          },
+          "example": "Malware sites"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Blacklists"
+        ],
+        "summary": "Download a blacklist now",
+        "operationId": "refreshBlacklist",
+        "description": "Starts the download of a blacklist with a url, in the background, without waiting for its interval. The result is in GET /blacklists.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Download started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "updating"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "updating": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
+                },
+                "example": {
+                  "name": "Malware sites",
+                  "updating": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such blacklist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "blacklist 'Ads' not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Disabled, or a local file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "blacklist 'Local' is a local file: reload the service to read it again"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
       }
     },
     "/system/info": {
@@ -1483,7 +1611,7 @@
       },
       "PolicyFileObject": {
         "type": "object",
-        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), or a routing, gateway or routing_policy object (blacklists objects are passed to the rules engine; geoip, category_file and custom_protocols objects of older versions are kept but ignored: they are command-line options now). See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
+        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), a blacklist or blacklist_exceptions object, or a routing, gateway or routing_policy object (geoip, category_file, custom_protocols and blacklists objects of older versions are kept but ignored). See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
         "additionalProperties": true
       },
       "ConfigObjects": {
@@ -1528,6 +1656,8 @@
                     "category_file",
                     "custom_protocols",
                     "blacklists",
+                    "blacklist",
+                    "blacklist_exceptions",
                     "routing",
                     "gateway",
                     "routing_policy",
@@ -1932,7 +2062,9 @@
           "root_chain_names",
           "routing_id",
           "routing_name",
-          "shaping"
+          "shaping",
+          "blacklist",
+          "blacklist_policy"
         ],
         "properties": {
           "ip": {
@@ -2030,6 +2162,21 @@
                 }
               }
             ]
+          },
+          "blacklist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Blacklist with the address, null when it is in none, is an exception or is local"
+          },
+          "blacklist_policy": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "off"
+            ],
+            "description": "Whether the policy drops the connections with blacklisted hosts"
           }
         },
         "example": {
@@ -2052,7 +2199,9 @@
             "down_kbps": 5000,
             "up_kbps": 1000,
             "user": "address"
-          }
+          },
+          "blacklist": null,
+          "blacklist_policy": "off"
         }
       },
       "SystemInfo": {
@@ -2803,6 +2952,186 @@
               "active_connections": 1834
             }
           ]
+        }
+      },
+      "Blacklists": {
+        "type": "object",
+        "required": [
+          "blacklists",
+          "policies",
+          "networks",
+          "hostnames",
+          "exceptions"
+        ],
+        "properties": {
+          "blacklists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "enabled",
+                "format",
+                "url",
+                "path",
+                "interval",
+                "loaded",
+                "entries",
+                "skipped",
+                "invalid",
+                "truncated",
+                "updating",
+                "last_update",
+                "next_update",
+                "last_error",
+                "last_error_time",
+                "hits"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "ip",
+                    "ip_csv",
+                    "domain",
+                    "hosts"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "null: local file"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Local file, null when downloaded"
+                },
+                "interval": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Seconds between two downloads (86400: every day at midnight, local time), null for a local file"
+                },
+                "loaded": {
+                  "type": "boolean",
+                  "description": "In force. false: disabled, not downloaded yet or file not readable"
+                },
+                "entries": {
+                  "type": "integer",
+                  "description": "Valid entries in force (before removing the duplicates)"
+                },
+                "skipped": {
+                  "type": "integer",
+                  "description": "Entries not used: local addresses, networks too large"
+                },
+                "invalid": {
+                  "type": "integer",
+                  "description": "Invalid lines"
+                },
+                "truncated": {
+                  "type": "boolean",
+                  "description": "Loaded in part: too many entries in the blacklists"
+                },
+                "updating": {
+                  "type": "boolean",
+                  "description": "Download in progress or about to start"
+                },
+                "last_update": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Last good download, or when the local file was read (Unix time)"
+                },
+                "next_update": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Next download (Unix time), null for a local file, a disabled list or one never tried"
+                },
+                "last_error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why the last download or read failed, null when it was good"
+                },
+                "last_error_time": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Unix time"
+                },
+                "hits": {
+                  "type": "integer",
+                  "description": "Connections dropped because of this list since the start. Each retry of a client counts"
+                }
+              }
+            }
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Policies that drop the connections with blacklisted hosts, inherited setting included"
+          },
+          "networks": {
+            "type": "integer",
+            "description": "Addresses and networks in force, all lists, without duplicates"
+          },
+          "hostnames": {
+            "type": "integer",
+            "description": "Hostnames in force, all lists, without duplicates"
+          },
+          "exceptions": {
+            "type": "integer",
+            "description": "Entries of blacklist_exceptions"
+          }
+        },
+        "example": {
+          "blacklists": [
+            {
+              "name": "Malware sites",
+              "enabled": true,
+              "format": "domain",
+              "url": "https://lists.example.com/malware.txt",
+              "path": null,
+              "interval": 86400,
+              "loaded": true,
+              "entries": 48210,
+              "skipped": 0,
+              "invalid": 2,
+              "truncated": false,
+              "updating": false,
+              "last_update": 1796294829,
+              "next_update": 1796381229,
+              "last_error": null,
+              "last_error_time": null,
+              "hits": 37
+            }
+          ],
+          "policies": [
+            0,
+            1
+          ],
+          "networks": 0,
+          "hostnames": 48195,
+          "exceptions": 2
         }
       }
     },

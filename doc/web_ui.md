@@ -9,6 +9,7 @@ nEdge Lite has a web UI to manage its configuration from the browser, without ed
 
 - **groups** and their members, including users added at runtime (for example a device that just connected);
 - **policies**: applications, hostnames, countries, flow risks, per-user shaping and routing, with inheritance;
+- **blacklists**: lists of malicious addresses and hostnames, downloaded or local, and their exceptions;
 - **multi-WAN routing**: gateways, routing policies and load balancing;
 - the **policy file** itself, for the changes the forms do not cover.
 
@@ -65,11 +66,12 @@ See [Users and Sessions](/rest_api.md#users-and-sessions) for the details.
 
 | Page | Content |
 |------|---------|
-| Dashboard | mode (from the configuration until the first connection is inspected), queues, number of groups, policies and runtime members, gateways up; traffic (bit/s, packets/s), active connections, packets inspected by nEdge Lite (see [`GET /stats`](/rest_api.md#get-stats)); the network interfaces of the box as ports, with their state (link and activity lights), LAN/WAN role and the bits per second received and sent in the last second, refreshed every second (see [`GET /system/interfaces`](/rest_api.md#get-system-interfaces)); the statistics of each queue; the multi-WAN gateways (state, since when), errors of the last change and of the shaper and routing scripts, enabled features, last change (source, time) |
+| Dashboard | mode (from the configuration until the first connection is inspected), gateways up; traffic (bit/s, packets/s), active connections (see [`GET /stats`](/rest_api.md#get-stats)); the network interfaces of the box as ports, with their state (link and activity lights), LAN/WAN role and the bits per second received and sent in the last second, refreshed every second (see [`GET /system/interfaces`](/rest_api.md#get-system-interfaces)); packets inspected by nEdge Lite and the statistics of each queue; a configuration summary with the number of queues, groups, policies and runtime members; the multi-WAN gateways (state, since when), enabled features, last change (source, time), errors of the last change and of the shaper and routing scripts |
 | Groups | the groups with their policy, members, shaping and routing; a group's members from the policy file, and its runtime members |
 | Policies | the policies as a tree (children under their parent) and the policy editor |
+| Blacklists | the [blacklists](/policies.md#blacklists) with their state, entries, last and next update and connections dropped, download on demand; the exceptions; the policies that use them |
 | Multi-WAN | load balancing and health check options, gateways with their live state, routing policies |
-| Lookup | the group, policy, routing and per-user shaping of an IP address |
+| Lookup | the group, policy, routing and per-user shaping of an IP address, and the blacklist it is in |
 | Policy File | the policy file as text: validate, apply, download, upload |
 | System | version, edition, kernel, mode, interfaces with their addresses and default gateways |
 | REST API | the [REST API](/rest_api.md) reference and tester, from the API's OpenAPI document: the endpoints by category, with search and method filters; for an endpoint, its parameters, request body (with an example), documented responses, **Send** (runs it with your session; read-only users: `GET` only; changes are applied at once, without the draft) and **Copy curl** (the same request with the bearer token, for scripts) |
@@ -80,7 +82,7 @@ The top bar shows whether the last saved change is applied (hidden while there a
 
 ## Changing the Configuration
 
-Every change to the policy file reloads the rules, runs the [shaping](/shaping.md) and [routing](/multiwan.md) scripts and re-evaluates the live connections, which by default are deleted and inspected again (see [Existing Connections](/policies.md#existing-connections)). The Groups, Policies and Multi-WAN pages therefore collect the changes in a **draft**, applied all together:
+Every change to the policy file reloads the rules, runs the [shaping](/shaping.md) and [routing](/multiwan.md) scripts and re-evaluates the live connections, which by default are deleted and inspected again (see [Existing Connections](/policies.md#existing-connections)). The Groups, Policies, Blacklists and Multi-WAN pages therefore collect the changes in a **draft**, applied all together:
 
 1. Make the changes on the pages. The top bar shows **N unsaved changes · Review**, and the changed objects are marked **Not applied**.
 2. **Review** lists the changes, field by field, and checks them with nEdge Lite: errors are shown under the object they refer to.
@@ -90,7 +92,7 @@ If the policy file is changed meanwhile by someone else (another browser, a scri
 
 The web UI writes the policy file one object per line: **comments are lost** (the review warns when the file has some). The Policy File page edits the text and keeps them.
 
-When nEdge Lite receives policies from ntopng (`-p`), the Groups and Policies pages show a warning: each ntopng push replaces the groups and the policies, while per-user shaping, routing and the runtime members are kept.
+When nEdge Lite receives policies from ntopng (`-p`), the Groups and Policies pages show a warning: each ntopng push replaces the groups and the policies, while per-user shaping, routing, the blacklists and the runtime members are kept.
 
 ## Runtime Members
 
@@ -104,7 +106,7 @@ The Policies page lists the policies as a tree, with their default action, numbe
 
 Click a policy to open the policy editor. It has a tab for each part of a policy:
 
-- **General**: name, parent policy, default action.
+- **General**: name, parent policy, default action, use of the [blacklists](#blacklists).
 - **Applications**: protocol and category rules. The names are suggested from nDPI.
 - **Hostnames**, **Geography** (countries, continents, autonomous systems) and **Flow risks**.
 - **Shaping**: inherit the parent's per-user limit, set one, or remove it.
@@ -113,6 +115,16 @@ Click a policy to open the policy editor. It has a tab for each part of a policy
 Rules inherited from the parent policies are shown greyed, with the policy they come from. **Override** adds a rule of the policy itself with the opposite action. See [Policy Rules](/policies.md) for how the rules are evaluated.
 
 ![The policy editor, Applications tab](img/web_ui_policy.png "The Applications tab of the Kids policy: its own protocol and category rules, and the rules inherited from the Default policy")
+
+## Blacklists
+
+1. In the Blacklists page, add a list: a URL that nEdge Lite downloads periodically, or a file on its host, and its [format](/policies.md#blacklists).
+2. In the **General** tab of a policy, set **Blacklists** to **Drop blacklisted hosts**. Its child policies inherit it; to cover every host, set it in the Default policy, unless a policy has no parent or its own setting.
+3. **Review** and **Apply**. The first download starts at once: the list is **In use** when it ends.
+
+The page warns when there are lists but no policy uses them. **Update failed, previous copy in use** means that the last download did not succeed, with the reason below it: nEdge Lite tries again by itself, or at once with **Download now**. **Dropped** counts the connections dropped because of a list since nEdge Lite started.
+
+A listed host is dropped even when a rule passes it. For a wrong entry of a list, add the address or the hostname to the **Exceptions**. The Lookup page tells whether an address is listed, and in which list.
 
 ## Troubleshooting
 

@@ -74,7 +74,7 @@ The rules are listed in [Custom Netfilter Setup](/netfilter_setup.md#host-mode).
     sudo iptables -L OUTPUT -v -n
     ```
 
-The [Web UI](/web_ui.md) dashboard shows the mode, **Host (local traffic only)**, once traffic has been inspected.
+The [Web UI](/web_ui.md) dashboard shows the mode, **Host** (local traffic only), once traffic has been inspected.
 
 ## Step 4: Your First Policy
 

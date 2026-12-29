@@ -126,6 +126,8 @@ A user gets a session with [`POST /auth/login`](#post-auth-login), a cookie sent
 | [`GET /status`](#get-status) | generations, last change, errors |
 | [`GET /stats`](#get-stats) | traffic, active connections, packets and verdicts of the queues |
 | [`GET /lookup/{ip}`](#get-lookup-ip) | group, policy, routing and shaping of an address |
+| [`GET /blacklists`](#get-blacklists) | blacklists: entries, downloads, connections dropped |
+| [`POST /blacklists/{name}/refresh`](#post-blacklists-name-refresh) | download a blacklist now |
 | [`GET /system/info`](#get-system-info) | version, mode, features |
 | [`GET /system/interfaces`](#get-system-interfaces) | network interfaces |
 | [`GET /routing/status`](#get-routing-status) | multi-WAN gateways and routing policies |
@@ -251,7 +253,7 @@ An invalid file gets `400` with `errors` and `warnings`, as for `PUT /config`.
 
 ### GET /config/objects {#get-config-objects}
 
-Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `routing`, `gateway`, `routing_policy`, `blacklists`, or `geoip`, `category_file`, `custom_protocols` for the ignored [objects moved to options](/policies.md#files-moved-to-options)), plus the ETag, the generation and whether the file has comments.
+Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `routing`, `gateway`, `routing_policy`, `blacklist`, `blacklist_exceptions`, or `geoip`, `category_file`, `custom_protocols`, `blacklists` for the ignored [objects of earlier versions](/policies.md#files-moved-to-options)), plus the ETag, the generation and whether the file has comments.
 
 ```shell
 curl -sk -H "$AUTH" $API/config/objects
@@ -478,17 +480,62 @@ curl -sk -H "$AUTH" $API/lookup/10.0.1.10
 {"ip": "10.0.1.10", "group": 1, "group_name": "Kids", "member": "10.0.1.0/24", "member_source": "file",
  "policy": 1, "policy_name": "Kids", "root_chain": [0], "root_chain_names": ["Default"],
  "routing_id": 0, "routing_name": null,
- "shaping": {"down_kbps": 5000, "up_kbps": 1000, "user": "address"}}
+ "shaping": {"down_kbps": 5000, "up_kbps": 1000, "user": "address"},
+ "blacklist": null, "blacklist_policy": "off"}
 ```
+
+`blacklist` is the [blacklist](/policies.md#blacklists) with the address, or `null` when it is in none, is an exception or is a local address. `blacklist_policy` tells whether the policy uses the blacklists (`drop` or `off`).
 
 An address in no group gets the default policy 0:
 
 ```json
 {"ip": "10.9.9.9", "group": null, "group_name": null, "policy": 0, "policy_name": "Default",
- "root_chain": [], "root_chain_names": [], "routing_id": 0, "routing_name": null, "shaping": null}
+ "root_chain": [], "root_chain_names": [], "routing_id": 0, "routing_name": null, "shaping": null,
+ "blacklist": null, "blacklist_policy": "off"}
 ```
 
 An invalid address gets `400`.
+
+## Blacklists
+
+### GET /blacklists {#get-blacklists}
+
+The [blacklists](/policies.md#blacklists) of the running policy, disabled ones included.
+
+```shell
+curl -sk -H "$AUTH" $API/blacklists
+```
+
+```json
+{"blacklists": [
+  {"name": "Malware sites", "enabled": true, "format": "domain",
+   "url": "https://lists.example.com/malware.txt", "path": null, "interval": 86400,
+   "loaded": true, "entries": 48210, "skipped": 0, "invalid": 2, "truncated": false,
+   "updating": false, "last_update": 1796294829, "next_update": 1796381229,
+   "last_error": null, "last_error_time": null, "hits": 37}],
+ "policies": [0, 1], "networks": 0, "hostnames": 48195, "exceptions": 2}
+```
+
+- `loaded`: the list is in force. `entries` is the number of its valid entries, `skipped` those not used (local addresses, networks too large), `invalid` the lines not understood; `truncated` means that the lists have too many entries and this one was loaded in part.
+- `last_update`, `next_update`: last good download and next one, `updating` while it is in progress or about to start. For a local file, `last_update` is when it was read.
+- `last_error`: why the last download failed. If `loaded` is still `true`, the previous copy is in use.
+- `hits`: connections dropped because of the list since nEdge Lite started. A client that retries is counted each time. If a host is in several lists, only one of them is counted.
+- `policies`: the policies that drop the connections with blacklisted hosts. If empty, the lists have no effect.
+- `networks`, `hostnames`: entries in force, all lists together, without duplicates.
+
+### POST /blacklists/{name}/refresh {#post-blacklists-name-refresh}
+
+Download a list with a `url` now, without waiting for its interval. The name must be URL encoded.
+
+```shell
+curl -sk -H "$AUTH" -X POST -d '' $API/blacklists/Malware%20sites/refresh
+```
+
+```json
+{"name": "Malware sites", "updating": true}
+```
+
+The reply is `202`: the download runs in the background, and `GET /blacklists` has its result. The new entries are in force shortly after `last_update` changes. An unknown list gets `404`, a disabled one or a local file `409`.
 
 ## System Information
 
