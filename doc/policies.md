@@ -969,7 +969,7 @@ nEdge Lite keeps its policies in one file, set with `-r` (default `/etc/nedgelit
 The file can be changed in three ways:
 
 - **Edit it** and reload: `sudo systemctl reload nedgelite` (or `sudo kill -HUP $(pidof nedgelite)` without the service).
-- **ntopng**: policies pushed by ntopng (`-p`) are **written to the file**, replacing its pools and policies. What ntopng does not manage is kept from the current file: the `shaping` and `routing_policy` keys of the policies with the same id, and the routing objects (each only when the push has none). Everything else, including comments, is replaced by the push. See [ntopng Integration](/ntopng_integration.md).
+- **ntopng**: policies pushed by ntopng (`-p`) are **written to the file**, replacing its pools and policies. What ntopng does not manage is kept from the current file: the `shaping` and `routing_policy` keys of the policies with the same id, and the routing objects and the [enforcement mode](#passive-mode) (each only when the push has none). Everything else, including comments, is replaced by the push. See [ntopng Integration](/ntopng_integration.md).
 - **REST API**: `PUT /api/v1/config` replaces the file (see [REST API](/rest_api.md)). Group members can also be added at runtime, without changing the file.
 
 When ntopng pushes are enabled (`-p`) or the REST API is used, the file is rewritten: do not point `-r` to a file that is part of a package (such as the examples in `/usr/share/nedgelite/rules`).
@@ -998,6 +998,28 @@ Every new version of the file is checked as a whole before it is applied: JSON s
   ```
 
 To check a file before installing it, use `POST /api/v1/config/validate` of the [REST API](/rest_api.md).
+
+### Passive and Block Mode {#passive-mode}
+
+By default nEdge Lite is in **Block** mode: the connections that the policies drop are blocked. In **Passive** mode it blocks nothing: the policies, the [blacklists](#blacklists) and the [programs without a package](#programs-without-a-package) are still evaluated, but the connections that they would drop pass. Use it to see what a policy would block before enforcing it, or to rule out nEdge Lite while troubleshooting.
+
+Change it with the switch in the Dashboard of the [Web UI](/web_ui.md#pages), with [`PUT /enforcement`](/rest_api.md#put-enforcement), or in the policy file, with one `enforcement` object (`"passive"` or `"block"`; without the object the mode is Block):
+
+```json
+{"enforcement": {"mode": "passive"}}
+```
+
+The mode is part of the policy file, so it is kept after a restart and when ntopng pushes policies. In Passive mode:
+
+- The log (`-v`) shows the verdict of the policy followed by `[passive: not dropped]`. [`GET /stats`](/rest_api.md#get-stats) counts these connections in `would_drop`, and ntopng receives the verdict of the policy: **a connection reported as dropped was not blocked**.
+- [Per-user shaping](/shaping.md) is off. [Multi-WAN routing](/multiwan.md) stays active, as the traffic needs it.
+
+The switch applies to the live connections too, with any `--reeval` mode and without interrupting the others: in Passive mode the blocked connections are released, and back in Block mode those that the policies would have dropped are blocked.
+
+```text
+Enforcement mode: passive (the policies are evaluated but nothing is blocked)
+Enforcement mode: 12 live connections released
+```
 
 ### Existing Connections
 
@@ -1059,6 +1081,7 @@ Connections are matched by IP address: with `flush`, live connections of MAC poo
 
     - verdict `1`: Passed flows
     - verdict `2`: Dropped flows
+    - verdict `255`: Flows that the policies drop, passed because of the [Passive mode](#passive-mode)
 
 ### Debug Policy Matching
 
@@ -1082,7 +1105,7 @@ If a policy isn't working as expected:
 
 ## Best Practices
 
-1.  **Start Permissive**: Begin with `"default_marker": "pass"` and selectively block
+1.  **Start Permissive**: Begin with `"default_marker": "pass"` and selectively block, or try the policies in [Passive mode](#passive-mode) first
 2.  **Test Incrementally**: Add rules one at a time and verify behavior
 3.  **Use Categories**: Categories are easier to maintain than individual protocols, but check with `nedgelite -H` which protocols they contain
 4.  **Use Inheritance**: Put common rules in the default policy and inherit them with `"root": 0`

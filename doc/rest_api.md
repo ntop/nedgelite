@@ -99,7 +99,7 @@ A user gets a session with [`POST /auth/login`](#post-auth-login), a cookie sent
 | `403` | read-only user, or missing `X-Requested-With` header with a session cookie |
 | `404` | unknown group, member or endpoint |
 | `405` | wrong method for the endpoint |
-| `409` | conflict with the policy file (for example a member that is in the file) |
+| `409` | conflict with the policy file (for example a member that is in the file, or a file edited on disk and not loaded) |
 | `412` | the policy file changed since it was read (`If-Match`) |
 | `413` | request body too large |
 | `429` | too many failed logins |
@@ -118,6 +118,8 @@ A user gets a session with [`POST /auth/login`](#post-auth-login), a cookie sent
 | [`GET /config/objects`](#get-config-objects) | read the policy file as objects |
 | [`PUT /config/objects`](#put-config-objects) | replace the policy file with a list of objects |
 | [`POST /config/objects/validate`](#post-config-objects-validate) | validate a list of objects |
+| [`GET /enforcement`](#get-enforcement) | Passive or Block mode |
+| [`PUT /enforcement`](#put-enforcement) | switch between Passive and Block |
 | [`GET /groups/{id}/members`](#get-groups-id-members) | members of a group |
 | [`POST /groups/{id}/members`](#post-groups-id-members) | add runtime members to a group |
 | [`PUT /groups/{id}/members`](#put-groups-id-members) | replace the runtime members of a group |
@@ -253,7 +255,7 @@ An invalid file gets `400` with `errors` and `warnings`, as for `PUT /config`.
 
 ### GET /config/objects {#get-config-objects}
 
-Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `routing`, `gateway`, `routing_policy`, `blacklist`, `blacklist_exceptions`, `unpackaged_exceptions`, or `geoip`, `category_file`, `custom_protocols`, `blacklists` for the ignored [objects of earlier versions](/policies.md#files-moved-to-options)), plus the ETag, the generation and whether the file has comments.
+Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `routing`, `gateway`, `routing_policy`, `blacklist`, `blacklist_exceptions`, `unpackaged_exceptions`, `enforcement`, or `geoip`, `category_file`, `custom_protocols`, `blacklists` for the ignored [objects of earlier versions](/policies.md#files-moved-to-options)), plus the ETag, the generation and whether the file has comments.
 
 ```shell
 curl -sk -H "$AUTH" $API/config/objects
@@ -307,6 +309,32 @@ curl -sk -H "$AUTH" $API/config/objects/validate -d '{"objects": [
 ```
 
 A valid list gets `{"valid": true, "warnings": [...]}`.
+
+### GET /enforcement {#get-enforcement}
+
+The [mode](/policies.md#passive-mode) in force: `block`, or `passive` when nothing is blocked.
+
+```shell
+curl -sk -H "$AUTH" $API/enforcement
+```
+
+```json
+{"mode": "block"}
+```
+
+### PUT /enforcement {#put-enforcement}
+
+Switches the mode. It is written to the policy file, whose other content and comments are kept, and applied to new and live connections. Nothing changes when the mode is already the requested one.
+
+```shell
+curl -sk -H "$AUTH" -X PUT "$API/enforcement?wait=1" -d '{"mode": "passive"}'
+```
+
+```json
+{"mode": "passive", "etag": "0afa8ba6...", "generation": 3, "applied": true}
+```
+
+`409` if the policy file was edited on disk and not loaded yet: reload the service first.
 
 ## Group Members
 
@@ -426,7 +454,7 @@ esac
 
 ### GET /status {#get-status}
 
-The state of the policy: file path and ETag, the generations stored (last accepted change) and applied (in force in the packet path), the last change, the errors of the last rejected change and of the last run of the routing and shaper scripts, and the number of runtime members.
+The state of the policy: file path and ETag, the generations stored (last accepted change) and applied (in force in the packet path), the last change, the errors of the last rejected change and of the last run of the routing and shaper scripts, the [mode](/policies.md#passive-mode) in force (`enforcement`), and the number of runtime members.
 
 ```shell
 curl -sk -H "$AUTH" $API/status
@@ -438,7 +466,7 @@ curl -sk -H "$AUTH" $API/status
  "generation": {"stored": 2, "applied": 2},
  "last_change": {"channel": "rest", "time": 1796294829},
  "errors": {"policy": null, "routing_hook": null, "shaper_hook": null},
- "runtime_members": 1, "version": "1.0.261202"}
+ "enforcement": "block", "runtime_members": 1, "version": "1.0.261202"}
 ```
 
 `last_change.channel` is `startup`, `sighup`, `zmq` (ntopng push) or `rest`.
@@ -456,14 +484,14 @@ curl -sk -H "$AUTH" $API/stats
  "traffic": {"bps": 48211000, "pps": 5120, "bytes": 9123456789, "packets": 10234567,
              "active_connections": 1834, "updated": 1764863998},
  "queues": {"packets": 412345, "bytes": 98765432, "pps": 310, "passed": 20311, "dropped": 874,
-            "inspecting": 42, "kernel_dropped": 0, "user_dropped": 0},
+            "would_drop": 0, "inspecting": 42, "kernel_dropped": 0, "user_dropped": 0},
  "per_queue": [{"id": 0, "packets": 412345, "bytes": 98765432, "pps": 310, "passed": 20311, "dropped": 874,
-                "inspecting": 42, "kernel_dropped": 0, "user_dropped": 0}],
+                "would_drop": 0, "inspecting": 42, "kernel_dropped": 0, "user_dropped": 0}],
  "history": [{"time": 1764863995, "bps": 48211000, "pps": 5120, "queue_pps": 310, "active_connections": 1834}]}
 ```
 
 - `traffic`: **all the traffic crossing the box**, from the connection tracking table, including the connections that nEdge Lite already decided and that the kernel handles alone. `bps` and `pps` are averages between the last two reads of the table (every 5 seconds); `bytes` and `packets` are totals since nEdge Lite started; `active_connections` is the number of connections in the table. Connections that start and end between two reads are not counted. Needs connection tracking accounting, enabled by nEdge Lite at startup (unless `-s`).
-- `queues` (and `per_queue`, one entry per queue): what **nEdge Lite itself** handled since it started: `packets` and `bytes` received from the queues (the first packets of each connection), `pps` over the last interval, connections decided (`passed`, `dropped`), connections being inspected now (`inspecting`), and the packets the kernel dropped because a queue was full (`kernel_dropped`) or could not deliver (`user_dropped`). Growing `kernel_dropped` means more queues are needed (see [Performance Tuning](/performance.md#queue-length-and-drops)).
+- `queues` (and `per_queue`, one entry per queue): what **nEdge Lite itself** handled since it started: `packets` and `bytes` received from the queues (the first packets of each connection), `pps` over the last interval, connections decided (`passed`, `dropped`, and `would_drop`: passed because of the [Passive mode](/policies.md#passive-mode)), connections being inspected now (`inspecting`), and the packets the kernel dropped because a queue was full (`kernel_dropped`) or could not deliver (`user_dropped`). Growing `kernel_dropped` means more queues are needed (see [Performance Tuning](/performance.md#queue-length-and-drops)).
 - `history`: the samples of the last 10 minutes, oldest first.
 
 Rates are `null` until two samples are available, and `traffic.bps`/`pps` also when the table has not been read for a while.

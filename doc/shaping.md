@@ -56,6 +56,7 @@ Each value ranges from 0 to 100000000 (100 Gbit/s); `0` (or a missing key) means
 - Every address inside a CIDR member is a separate user: with the pool above, `10.0.2.7` and `10.0.2.8` get 5 Mbit/s each.
 - Users inside CIDR members are created when they open their first connection and removed after `--shaper-idle-timeout` seconds without connections (default 600). Single-address members are users at once.
 - Up to 60000 users can be shaped at the same time.
+- **Off in Passive mode.** Nobody is shaped while the [enforcement mode](/policies.md#passive-mode) is Passive.
 - **MAC members are not shaped.** Shaping is applied by IP address in the kernel. nEdge Lite logs a warning when a pool with MAC members uses a shaped policy, for example: `line 12: pool 3: policy 2 has per-user shaping, but MAC members are not shaped (IP members only)`. Add the devices' IP addresses (or the runtime members of the [REST API](/rest_api.md)) to shape them.
 - An address belongs to one pool, and the most specific member wins: `10.0.2.99` in a *Teachers* pool is shaped with the *Teachers* policy even if `10.0.2.0/23` is in the *Students* pool.
 

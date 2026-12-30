@@ -40,7 +40,7 @@ nEdge Lite stores three fields in the 32-bit mark:
 
 | Bits | Mask | Field |
 |------|------|-------|
-| 0–7 | `0x000000ff` | **verdict**: `0` not decided yet (sent to NFQUEUE), `1` pass, `2` drop |
+| 0–7 | `0x000000ff` | **verdict**: `0` not decided yet (sent to NFQUEUE), `1` pass, `2` drop, `255` dropped by the policies but passed because of the [Passive mode](/policies.md#passive-mode) |
 | 8–23 | `0x00ffff00` | nDPI **application protocol** id (the application if detected, else the master protocol) |
 | 24–31 | `0xff000000` | **routing id** of the connection's policy ([Multi-WAN Routing](/multiwan.md), `0` = main routing table) |
 

@@ -656,6 +656,152 @@
         }
       }
     },
+    "/enforcement": {
+      "get": {
+        "tags": [
+          "Policy file"
+        ],
+        "summary": "Enforcement mode",
+        "operationId": "getEnforcement",
+        "description": "Passive / Block mode in force.",
+        "responses": {
+          "200": {
+            "description": "Mode in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "mode"
+                  ],
+                  "properties": {
+                    "mode": {
+                      "$ref": "#/components/schemas/EnforcementMode"
+                    }
+                  }
+                },
+                "example": {
+                  "mode": "block"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Policy file"
+        ],
+        "summary": "Switch between Passive and Block",
+        "operationId": "putEnforcement",
+        "description": "Writes the mode to the policy file (enforcement object, the rest of the file is kept) and applies it, also to the live connections: in passive the blocked connections are released, in block those that the policies drop are blocked again. No effect if the mode is already the requested one.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Wait"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "$ref": "#/components/schemas/EnforcementMode"
+                  }
+                }
+              },
+              "example": {
+                "mode": "passive"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "mode",
+                    "etag",
+                    "generation"
+                  ],
+                  "properties": {
+                    "mode": {
+                      "$ref": "#/components/schemas/EnforcementMode"
+                    },
+                    "etag": {
+                      "type": "string",
+                      "description": "New ETag of the policy file"
+                    },
+                    "generation": {
+                      "type": "integer"
+                    },
+                    "applied": {
+                      "type": "boolean",
+                      "description": "With ?wait=1, when the reply had to wait: the change is in force"
+                    }
+                  }
+                },
+                "example": {
+                  "mode": "passive",
+                  "etag": "0afa8ba6...",
+                  "generation": 3,
+                  "applied": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "description": "The policy file was edited on disk and not loaded yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "/etc/nedgelite/rules.conf was edited but not loaded: reload the service first"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/groups/{id}/members": {
       "parameters": [
         {
@@ -1611,7 +1757,7 @@
       },
       "PolicyFileObject": {
         "type": "object",
-        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), a blacklist, blacklist_exceptions or unpackaged_exceptions object, or a routing, gateway or routing_policy object (geoip, category_file, custom_protocols and blacklists objects of older versions are kept but ignored). See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
+        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), a blacklist, blacklist_exceptions, unpackaged_exceptions or enforcement object, or a routing, gateway or routing_policy object (geoip, category_file, custom_protocols and blacklists objects of older versions are kept but ignored). See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
         "additionalProperties": true
       },
       "ConfigObjects": {
@@ -1659,6 +1805,7 @@
                     "blacklist",
                     "blacklist_exceptions",
                     "unpackaged_exceptions",
+                    "enforcement",
                     "routing",
                     "gateway",
                     "routing_policy",
@@ -1941,6 +2088,7 @@
           "generation",
           "last_change",
           "errors",
+          "enforcement",
           "runtime_members",
           "version"
         ],
@@ -2023,6 +2171,9 @@
               }
             }
           },
+          "enforcement": {
+            "$ref": "#/components/schemas/EnforcementMode"
+          },
           "runtime_members": {
             "type": "integer"
           },
@@ -2047,6 +2198,7 @@
             "routing_hook": null,
             "shaper_hook": null
           },
+          "enforcement": "block",
           "runtime_members": 1,
           "version": "1.0.261202"
         }
@@ -2758,6 +2910,7 @@
               "pps",
               "passed",
               "dropped",
+              "would_drop",
               "inspecting",
               "kernel_dropped",
               "user_dropped"
@@ -2791,6 +2944,11 @@
                 "minimum": 0,
                 "description": "Connections decided with a drop verdict since start"
               },
+              "would_drop": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Connections that the policies drop, passed because of the Passive mode, since start"
+              },
               "inspecting": {
                 "type": "integer",
                 "minimum": 0,
@@ -2820,6 +2978,7 @@
                 "pps",
                 "passed",
                 "dropped",
+                "would_drop",
                 "inspecting",
                 "kernel_dropped",
                 "user_dropped"
@@ -2857,6 +3016,11 @@
                   "type": "integer",
                   "minimum": 0,
                   "description": "Connections decided with a drop verdict since start"
+                },
+                "would_drop": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Connections that the policies drop, passed because of the Passive mode, since start"
                 },
                 "inspecting": {
                   "type": "integer",
@@ -2942,6 +3106,7 @@
             "pps": 310,
             "passed": 20311,
             "dropped": 874,
+            "would_drop": 0,
             "inspecting": 42,
             "kernel_dropped": 0,
             "user_dropped": 0
@@ -2954,6 +3119,7 @@
               "pps": 310,
               "passed": 20311,
               "dropped": 874,
+              "would_drop": 0,
               "inspecting": 42,
               "kernel_dropped": 0,
               "user_dropped": 0
@@ -3149,6 +3315,14 @@
           "hostnames": 48195,
           "exceptions": 2
         }
+      },
+      "EnforcementMode": {
+        "type": "string",
+        "enum": [
+          "block",
+          "passive"
+        ],
+        "description": "block: the policies are enforced. passive: they are evaluated and reported, but nothing is blocked and per-user shaping is off"
       }
     },
     "responses": {

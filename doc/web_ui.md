@@ -67,7 +67,7 @@ See [Users and Sessions](/rest_api.md#users-and-sessions) for the details.
 
 | Page | Content |
 |------|---------|
-| Dashboard | mode (from the configuration until the first connection is inspected), gateways up; traffic (bit/s, packets/s), active connections (see [`GET /stats`](/rest_api.md#get-stats)); the network interfaces of the box as ports, with their state (link and activity lights), LAN/WAN role and the bits per second received and sent in the last second, refreshed every second (see [`GET /system/interfaces`](/rest_api.md#get-system-interfaces)); packets inspected by nEdge Lite and the statistics of each queue; a configuration summary with the number of queues, groups, policies and runtime members; the multi-WAN gateways (state, since when), enabled features, last change (source, time), errors of the last change and of the shaper and routing scripts |
+| Dashboard | the **Passive / Block** switch (see [Passive and Block Mode](/policies.md#passive-mode)): applied at once, without the draft and keeping its unsaved changes; only administrators can use it; mode (from the configuration until the first connection is inspected), gateways up; traffic (bit/s, packets/s), active connections (see [`GET /stats`](/rest_api.md#get-stats)); the network interfaces of the box as ports, with their state (link and activity lights), LAN/WAN role and the bits per second received and sent in the last second, refreshed every second (see [`GET /system/interfaces`](/rest_api.md#get-system-interfaces)); packets inspected by nEdge Lite and the statistics of each queue; a configuration summary with the number of queues, groups, policies and runtime members; the multi-WAN gateways (state, since when), enabled features, last change (source, time), errors of the last change and of the shaper and routing scripts |
 | Groups | the groups with their policy, members, shaping and routing; a group's members from the policy file, and its runtime members |
 | Policies | the policies as a tree (children under their parent) and the policy editor |
 | Blacklists | the [blacklists](/policies.md#blacklists) with their state, entries, last and next update and connections dropped, download on demand; the exceptions; the policies that use them |
@@ -78,7 +78,7 @@ See [Users and Sessions](/rest_api.md#users-and-sessions) for the details.
 | System | version, edition, kernel, mode, interfaces with their addresses and default gateways |
 | REST API | the [REST API](/rest_api.md) reference and tester, from the API's OpenAPI document: the endpoints by category, with search and method filters; for an endpoint, its parameters, request body (with an example), documented responses, **Send** (runs it with your session; read-only users: `GET` only; changes are applied at once, without the draft) and **Copy curl** (the same request with the bearer token, for scripts) |
 
-The top bar shows whether the last saved change is applied (hidden while there are unsaved changes), the unsaved changes (see below), the theme switch (light, dark or as the system) and the user menu.
+The top bar shows a **Passive: nothing is blocked** badge on every page in Passive mode, whether the last saved change is applied (hidden while there are unsaved changes), the unsaved changes (see below), the theme switch (light, dark or as the system) and the user menu.
 
 ![The Dashboard of a router with two WANs](img/web_ui_dashboard.png "The Dashboard: traffic, active connections and the packets handled by each queue")
 

@@ -351,6 +351,8 @@ sudo journalctl -u nedgelite | grep -i -E "rules|policy"
 # and for the errors and warnings printed while validating the file
 ```
 
+If the log shows `Passive mode` or `[passive: not dropped]`, nEdge Lite is in [Passive mode](/policies.md#passive-mode): nothing is blocked until it is switched to Block.
+
 With the [REST API](/rest_api.md) enabled, `POST /api/v1/config/validate` checks a file without applying it, and `GET /api/v1/lookup/<ip>` shows the group and policy of an address.
 
 **Solutions**:
