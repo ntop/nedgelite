@@ -253,7 +253,7 @@ An invalid file gets `400` with `errors` and `warnings`, as for `PUT /config`.
 
 ### GET /config/objects {#get-config-objects}
 
-Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `routing`, `gateway`, `routing_policy`, `blacklist`, `blacklist_exceptions`, or `geoip`, `category_file`, `custom_protocols`, `blacklists` for the ignored [objects of earlier versions](/policies.md#files-moved-to-options)), plus the ETag, the generation and whether the file has comments.
+Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `routing`, `gateway`, `routing_policy`, `blacklist`, `blacklist_exceptions`, `unpackaged_exceptions`, or `geoip`, `category_file`, `custom_protocols`, `blacklists` for the ignored [objects of earlier versions](/policies.md#files-moved-to-options)), plus the ETag, the generation and whether the file has comments.
 
 ```shell
 curl -sk -H "$AUTH" $API/config/objects
@@ -481,17 +481,17 @@ curl -sk -H "$AUTH" $API/lookup/10.0.1.10
  "policy": 1, "policy_name": "Kids", "root_chain": [0], "root_chain_names": ["Default"],
  "routing_id": 0, "routing_name": null,
  "shaping": {"down_kbps": 5000, "up_kbps": 1000, "user": "address"},
- "blacklist": null, "blacklist_policy": "off"}
+ "blacklist": null, "blacklist_policy": "off", "unpackaged_policy": "off"}
 ```
 
-`blacklist` is the [blacklist](/policies.md#blacklists) with the address, or `null` when it is in none, is an exception or is a local address. `blacklist_policy` tells whether the policy uses the blacklists (`drop` or `off`).
+`blacklist` is the [blacklist](/policies.md#blacklists) with the address, or `null` when it is in none, is an exception or is a local address. `blacklist_policy` tells whether the policy uses the blacklists (`drop` or `off`), `unpackaged_policy` whether it blocks the [local programs without a package](/policies.md#programs-without-a-package).
 
 An address in no group gets the default policy 0:
 
 ```json
 {"ip": "10.9.9.9", "group": null, "group_name": null, "policy": 0, "policy_name": "Default",
  "root_chain": [], "root_chain_names": [], "routing_id": 0, "routing_name": null, "shaping": null,
- "blacklist": null, "blacklist_policy": "off"}
+ "blacklist": null, "blacklist_policy": "off", "unpackaged_policy": "off"}
 ```
 
 An invalid address gets `400`.
@@ -551,6 +551,7 @@ Version, edition, kernel, host name, mode (`bridge`, `router` or `host`, detecte
 | `ntopng_flows` | flows exported to ntopng (`-z`) |
 | `ntopng_policies` | policies pushed by ntopng (`-p`) |
 | `geoip` | GeoIP databases loaded (`--geoip-city`): country, continent and ASN markers can match |
+| `packages` | installed packages known (dpkg): [programs without a package](/policies.md#programs-without-a-package) can be blocked |
 | `ui`, `users` | web UI installed, users configured |
 | `balance_user` | multi-WAN load balancing per user supported (kernel 5.12 or later) |
 
@@ -562,7 +563,7 @@ curl -sk -H "$AUTH" $API/system/info
 {"version": "1.0.261202", "revision": "855", "edition": "Pro", "kernel": "6.8.0-151-generic",
  "hostname": "gw1", "mode": "bridge", "mode_source": "traffic", "lan": "lan0", "wan": "wan0", "queues": 1,
  "features": {"balance_user": true, "shaping": true, "routing_hook": false, "reeval": "flush",
-              "ntopng_flows": false, "ntopng_policies": false, "geoip": true, "ui": true, "users": true}}
+              "ntopng_flows": false, "ntopng_policies": false, "geoip": true, "packages": true, "ui": true, "users": true}}
 ```
 
 ### GET /system/interfaces {#get-system-interfaces}

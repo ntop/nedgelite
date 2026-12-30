@@ -1611,7 +1611,7 @@
       },
       "PolicyFileObject": {
         "type": "object",
-        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), a blacklist or blacklist_exceptions object, or a routing, gateway or routing_policy object (geoip, category_file, custom_protocols and blacklists objects of older versions are kept but ignored). See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
+        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), a blacklist, blacklist_exceptions or unpackaged_exceptions object, or a routing, gateway or routing_policy object (geoip, category_file, custom_protocols and blacklists objects of older versions are kept but ignored). See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
         "additionalProperties": true
       },
       "ConfigObjects": {
@@ -1658,6 +1658,7 @@
                     "blacklists",
                     "blacklist",
                     "blacklist_exceptions",
+                    "unpackaged_exceptions",
                     "routing",
                     "gateway",
                     "routing_policy",
@@ -2064,7 +2065,8 @@
           "routing_name",
           "shaping",
           "blacklist",
-          "blacklist_policy"
+          "blacklist_policy",
+          "unpackaged_policy"
         ],
         "properties": {
           "ip": {
@@ -2177,6 +2179,14 @@
               "off"
             ],
             "description": "Whether the policy drops the connections with blacklisted hosts"
+          },
+          "unpackaged_policy": {
+            "type": "string",
+            "enum": [
+              "drop",
+              "off"
+            ],
+            "description": "Whether the policy drops the connections of the programs of this system that belong to no installed package"
           }
         },
         "example": {
@@ -2201,7 +2211,8 @@
             "user": "address"
           },
           "blacklist": null,
-          "blacklist_policy": "off"
+          "blacklist_policy": "off",
+          "unpackaged_policy": "off"
         }
       },
       "SystemInfo": {
@@ -2316,6 +2327,10 @@
               },
               "users": {
                 "type": "boolean"
+              },
+              "packages": {
+                "type": "boolean",
+                "description": "Installed packages known (dpkg): the programs without a package can be blocked"
               }
             }
           }
@@ -2340,7 +2355,8 @@
             "ntopng_policies": false,
             "geoip": true,
             "ui": true,
-            "users": true
+            "users": true,
+            "packages": true
           }
         }
       },

@@ -98,6 +98,7 @@ Then `curl -m 5 https://www.facebook.com` fails, while Wikipedia still works. To
 |---------|---------------------|-------|
 | Web UI and REST API | `--http-port=127.0.0.1:3002` (or a management address) | [Web UI](/web_ui.md) |
 | Per-user shaping | `--shaper-hook=/usr/share/nedgelite/scripts/shaper/shaper-htb.sh` | [Per-User Shaping](/shaping.md). The users are the remote peers, for example the clients of a server |
+| Block programs without a package | `"unpackaged": "drop"` in the policy file | [Programs without a Package](/policies.md#programs-without-a-package) |
 | Flows in ntopng | `--zmq-flow-endpoint=tcp://<ntopng>:5556` | [ntopng Integration](/ntopng_integration.md) |
 
 ## Limits

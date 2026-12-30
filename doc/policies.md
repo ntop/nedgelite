@@ -180,6 +180,7 @@ Policies define filtering rules based on protocols, categories, hostnames, count
     },
     "flow_risk": { "risks": [<risk_id>, ...], "marker": "<marker>" },
     "blacklist": "<drop or off>",
+    "unpackaged": "<drop or off>",
     "default_marker": "<marker>",
     "shaping": { "per_user": { "down_kbps": <rate>, "up_kbps": <rate> } },
     "routing_policy": { "id": <routing_policy_id> }
@@ -195,6 +196,7 @@ Policies define filtering rules based on protocols, categories, hostnames, count
 - `markers`: Object containing filtering rules (required, can be empty: `{}`). Every key inside it is optional.
 - `flow_risk`: Optional rule on nDPI flow risks (see [Flow Risks](#flow-risks))
 - `blacklist`: Optional, `"drop"` or `"off"`: drop the connections matching the [blacklists](#blacklists). Inherited from the parent policy when missing; off when no policy of the chain has it.
+- `unpackaged`: Optional, `"drop"` or `"off"`: in host mode, drop the connections of the [local programs without a package](#programs-without-a-package). Inherited from the parent policy when missing; off when no policy of the chain has it.
 - `default_marker`: Action for traffic that matches no marker (required).
 - `shaping`: Optional download/upload limit of each user of the policy (see [Per-User Shaping](/shaping.md)). Inherited from the parent policy when missing.
 - `routing_policy`: Optional WAN selection for the users of the policy, in router mode (see [Multi-WAN Routing](/multiwan.md)). Inherited from the parent policy when missing.
@@ -228,14 +230,15 @@ A common setup uses the default policy `0` for the rules that apply to everybody
 For each connection, the markers of the selected policy are checked in this order:
 
 1.  [Blacklists](#blacklists), when the policy has `"blacklist": "drop"`: a match blocks the connection
-2.  Countries, continents and ASN: a `drop` match blocks the connection
-3.  Flow risks: a `drop` match blocks the connection
-4.  Hostnames: a `drop` match blocks the connection
-5.  Protocols: the application protocol is checked first, then its master protocol (for example `YouTube`, then `TLS` for a `TLS.YouTube` connection). A match decides the verdict, whether `pass` or `drop`.
-6.  Categories: a `drop` match blocks the connection
-7.  Otherwise, the connection is passed if any of the checks above matched a `pass` marker, or else it gets the `default_marker`.
+2.  [Programs without a package](#programs-without-a-package), when the policy has `"unpackaged": "drop"`: the connection is blocked
+3.  Countries, continents and ASN: a `drop` match blocks the connection
+4.  Flow risks: a `drop` match blocks the connection
+5.  Hostnames: a `drop` match blocks the connection
+6.  Protocols: the application protocol is checked first, then its master protocol (for example `YouTube`, then `TLS` for a `TLS.YouTube` connection). A match decides the verdict, whether `pass` or `drop`.
+7.  Categories: a `drop` match blocks the connection
+8.  Otherwise, the connection is passed if any of the checks above matched a `pass` marker, or else it gets the `default_marker`.
 
-As a consequence, a protocol marker overrides a category marker (for example, `"categories": {"SocialNetwork": "drop"}` with `"protocols": {"Facebook": "pass"}` passes Facebook, while the other social networks are dropped). Protocol markers cannot override a `drop` from countries, flow risks or hostnames. No marker overrides a blacklist match: use the [exceptions](#blacklist-exceptions).
+As a consequence, a protocol marker overrides a category marker (for example, `"categories": {"SocialNetwork": "drop"}` with `"protocols": {"Facebook": "pass"}` passes Facebook, while the other social networks are dropped). Protocol markers cannot override a `drop` from countries, flow risks or hostnames. No marker overrides a blacklist match: use the [exceptions](#blacklist-exceptions). The same goes for programs without a package, that have [their own exceptions](#allowed-programs).
 
 ## Filtering Criteria
 
@@ -543,7 +546,42 @@ One `blacklist_exceptions` object with the addresses, networks and hostnames (wi
 
 A hostname exception does not cover the addresses of the host: if they are listed too, add them.
 
-### Files Moved to Options
+## Programs without a Package
+
+In [host mode](/host_mode.md), nEdge Lite knows which local program owns each connection, and whether an installed package contains it. A policy with `"unpackaged": "drop"` blocks every connection, in both directions, of the programs that belong to no package: for example a file downloaded to a home directory or to `/tmp`.
+
+```json
+{"policy": {"id": 0, "name": "Default", "unpackaged": "drop", "markers": {}, "default_marker": "pass"}}
+```
+
+The connection is blocked on its first packet, whatever the markers of the policy say. As for any other setting, the policy is the one of the pool with the local or the remote address, or else policy `0`.
+
+- Packages are those of dpkg (Debian, Ubuntu) and snap. On systems without dpkg nothing is blocked, and the validation reports it.
+- A program is identified by its file, not only by its path: another file mounted on the path of a packaged program is not accepted.
+- When the package cannot be determined, the connection is **not** blocked: for example a program replaced by an update while it runs, or a connection whose program already ended.
+- Flatpak applications are not recognized: they count as programs without a package.
+- Scripts are run by an interpreter (`python3`, `bash`), that is usually packaged: they are not blocked. The content of the packaged files is not verified.
+- In bridge and router mode the setting has no effect: the traffic of the clients has no local program.
+
+Before enabling it, run nEdge Lite with `-v` for some time and look for `[pkg: none]` in the log: these are the programs that would be blocked. Blocked connections are logged with `[unpackaged]`:
+
+```text
+[proc: tool (/home/user/tool)][pkg: none][marker: Drop][mark: 0x005B0002][unpackaged]
+```
+
+### Allowed Programs
+
+One `unpackaged_exceptions` object lists the programs that are never blocked, each with its full path or as a directory followed by `/*`, that covers everything below it:
+
+```json
+{"unpackaged_exceptions": {"paths": ["/usr/local/bin/tool", "/opt/app/*"]}}
+```
+
+Use only files and directories that just `root` can modify: any program placed there is allowed. nEdge Lite warns when other users can write to them.
+
+Changes to this list apply to new connections.
+
+## Files Moved to Options
 
 Earlier versions read some nDPI files from objects of the policy file. These objects are still accepted, so that older files and ntopng pushes remain valid, but they are **ignored**, with a validation warning such as `line 1: 'geoip' ignored: use the --geoip-city / --geoip-asn option`. Move them to the options:
 
@@ -971,7 +1009,7 @@ The verdict is taken once per connection, when protocol detection completes, and
   Re-evaluation (flush): 1 policies changed, 12 of 340 decided connections deleted
   ```
 
-- **`precise`**: the verdict of each affected connection is recomputed in place, from the application protocol stored in its connection mark and from its addresses. The connection is not interrupted: a newly blocked application stops at once, a newly allowed one starts working again. This is best effort: hostname markers, flow risk rules, MAC pools and markers on the master protocol of a detected application (for example `TLS` for `TLS.Facebook`) cannot be evaluated from the mark. Connections whose verdict came from one of them are left unchanged; they follow the new policies when they reconnect.
+- **`precise`**: the verdict of each affected connection is recomputed in place, from the application protocol stored in its connection mark and from its addresses. The connection is not interrupted: a newly blocked application stops at once, a newly allowed one starts working again. This is best effort: hostname markers, flow risk rules, MAC pools and markers on the master protocol of a detected application (for example `TLS` for `TLS.Facebook`) cannot be evaluated from the mark. Connections blocked because of their [program](#programs-without-a-package) cannot be told apart either: they stay blocked while the policy has this setting. Connections whose verdict came from one of them are left unchanged; they follow the new policies when they reconnect.
 
   ```text
   Re-evaluation (precise): 1 policies changed, 14 of 340 decided connections selected: 9 updated, 3 unchanged, 2 kept (verdict not reproducible from the mark), 0 kept (MAC pools)
