@@ -556,7 +556,7 @@ In [host mode](/host_mode.md), nEdge Lite knows which local program owns each co
 
 The connection is blocked on its first packet, whatever the markers of the policy say. As for any other setting, the policy is the one of the pool with the local or the remote address, or else policy `0`.
 
-- Packages are those of dpkg (Debian, Ubuntu) and snap. On systems without dpkg nothing is blocked, and the validation reports it.
+- Packages are those of dpkg (Debian, Ubuntu), rpm (RHEL, Rocky Linux, Fedora, openSUSE) and snap. On systems without dpkg and rpm nothing is blocked, and the validation reports it.
 - A program is identified by its file, not only by its path: another file mounted on the path of a packaged program is not accepted.
 - When the package cannot be determined, the connection is **not** blocked: for example a program replaced by an update while it runs, or a connection whose program already ended.
 - Flatpak applications are not recognized: they count as programs without a package.

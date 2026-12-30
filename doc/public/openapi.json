@@ -2330,7 +2330,7 @@
               },
               "packages": {
                 "type": "boolean",
-                "description": "Installed packages known (dpkg): the programs without a package can be blocked"
+                "description": "Installed packages known (dpkg or rpm): the programs without a package can be blocked"
               }
             }
           }

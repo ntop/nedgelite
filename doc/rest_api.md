@@ -551,7 +551,7 @@ Version, edition, kernel, host name, mode (`bridge`, `router` or `host`, detecte
 | `ntopng_flows` | flows exported to ntopng (`-z`) |
 | `ntopng_policies` | policies pushed by ntopng (`-p`) |
 | `geoip` | GeoIP databases loaded (`--geoip-city`): country, continent and ASN markers can match |
-| `packages` | installed packages known (dpkg): [programs without a package](/policies.md#programs-without-a-package) can be blocked |
+| `packages` | installed packages known (dpkg or rpm): [programs without a package](/policies.md#programs-without-a-package) can be blocked |
 | `ui`, `users` | web UI installed, users configured |
 | `balance_user` | multi-WAN load balancing per user supported (kernel 5.12 or later) |
 

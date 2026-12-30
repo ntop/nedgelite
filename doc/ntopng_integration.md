@@ -13,7 +13,7 @@ The nEdge Lite-ntopng integration provides:
 
 - **Real-Time Flow Monitoring**: View all flows inspected by nEdge Lite in ntopng's web interface
 - **Protocol Analytics**: See detailed statistics on detected protocols and applications
-- **Process Information**: In host mode, flows of the machine's own traffic carry the name, PID, executable path and command line of the local process that owns the connection, and the name of the package it was installed from (dpkg and snap)
+- **Process Information**: In host mode, flows of the machine's own traffic carry the name, PID, executable path and command line of the local process that owns the connection, and the name of the package it was installed from (dpkg, rpm and snap)
 - **Dynamic Policy Management**: Configure and update policies through ntopng's GUI
 - **Historical Data**: Store and query flow data over time
 - **Alerting**: Set up alerts for policy violations or suspicious traffic
