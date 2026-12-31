@@ -1757,7 +1757,7 @@
       },
       "PolicyFileObject": {
         "type": "object",
-        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), a blacklist, blacklist_exceptions, unpackaged_exceptions or enforcement object, or a routing, gateway or routing_policy object (geoip, category_file, custom_protocols and blacklists objects of older versions are kept but ignored). See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
+        "description": "One object of the policy file, as in the file: a pool ({\"pool\": {...}, \"policy\": {\"id\": N}}), a policy ({\"policy\": {...}}), a blacklists object ({\"blacklists\": {\"lists\": [...], \"exceptions\": [...]}}), a programs object ({\"programs\": {\"unpackaged_exceptions\": {\"paths\": [...]}}}), an enforcement object, or a routing, gateway or routing_policy object (geoip, category_file and custom_protocols objects, and a blacklists array of URLs, of older versions are kept but ignored). See the Policy Rules and Multi-WAN Routing pages of the User's Guide.",
         "additionalProperties": true
       },
       "ConfigObjects": {
@@ -1802,9 +1802,7 @@
                     "category_file",
                     "custom_protocols",
                     "blacklists",
-                    "blacklist",
-                    "blacklist_exceptions",
-                    "unpackaged_exceptions",
+                    "programs",
                     "enforcement",
                     "routing",
                     "gateway",
@@ -3282,7 +3280,7 @@
           },
           "exceptions": {
             "type": "integer",
-            "description": "Entries of blacklist_exceptions"
+            "description": "Entries of blacklists.exceptions"
           }
         },
         "example": {

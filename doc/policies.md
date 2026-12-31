@@ -490,12 +490,19 @@ Without them, country, continent and ASN markers never match. The databases are 
 
 ## Blacklists
 
-Lists of IP addresses, networks and hostnames whose connections are dropped, whatever their protocol. Each list is declared by a `blacklist` object of the policy file, and is either a local file or downloaded from a URL:
+Lists of IP addresses, networks and hostnames whose connections are dropped, whatever their protocol. One `blacklists` object of the policy file declares them all, together with their [exceptions](#blacklist-exceptions). Each list is either a local file or downloaded from a URL:
 
 ```json
-{"blacklist": {"name": "Attackers", "path": "/etc/nedgelite/attackers.txt", "format": "ip"}}
-{"blacklist": {"name": "Malware sites", "url": "https://lists.example.com/malware.txt", "format": "domain", "interval": 86400}}
+{"blacklists": {
+  "lists": [
+    {"name": "Attackers", "path": "/etc/nedgelite/attackers.txt", "format": "ip"},
+    {"name": "Malware sites", "url": "https://lists.example.com/malware.txt", "format": "domain", "interval": 86400}
+  ],
+  "exceptions": ["198.51.100.7", "good.example.com"]
+}}
 ```
+
+Both `lists` and `exceptions` are optional. The policy file can have only one `blacklists` object: a second one is an error. Each entry of `lists` has:
 
 - `name`: unique name, reported in the log (string, up to 64 characters)
 - `url`: `http://` or `https://` address of the list, see [Downloaded Lists](#downloaded-lists)
@@ -506,7 +513,7 @@ Lists of IP addresses, networks and hostnames whose connections are dropped, wha
     - `ip_csv`: comma-separated fields, the first address of the line is used
     - `domain`: a hostname
     - `hosts`: hosts file, an address (ignored) followed by hostnames
-- `enabled`: optional, `false` to keep the object without loading the list
+- `enabled`: optional, `false` to keep the list in the file without loading it
 
 The lists apply to the policies with `"blacklist": "drop"` and to their children, unless these have `"blacklist": "off"`:
 
@@ -538,10 +545,13 @@ Prefer `https`: over `http`, the content of the list can be changed on the way. 
 
 ### Blacklist Exceptions
 
-One `blacklist_exceptions` object with the addresses, networks and hostnames (with their subdomains) that are never treated as listed, for the wrong entries of a list:
+The `exceptions` array of the `blacklists` object has the addresses, networks and hostnames (with their subdomains) that are never treated as listed, for the wrong entries of a list. They apply to all the lists:
 
 ```json
-{"blacklist_exceptions": ["198.51.100.7", "good.example.com"]}
+{"blacklists": {
+  "lists": [{"name": "Attackers", "path": "/etc/nedgelite/attackers.txt", "format": "ip"}],
+  "exceptions": ["198.51.100.7", "2001:db8::/32", "good.example.com"]
+}}
 ```
 
 A hostname exception does not cover the addresses of the host: if they are listed too, add them.
@@ -571,10 +581,10 @@ Before enabling it, run nEdge Lite with `-v` for some time and look for `[pkg: n
 
 ### Allowed Programs
 
-One `unpackaged_exceptions` object lists the programs that are never blocked, each with its full path or as a directory followed by `/*`, that covers everything below it:
+One `programs` object of the policy file has the settings of the local programs. Its `unpackaged_exceptions` lists the programs that are never blocked, each with its full path or as a directory followed by `/*`, that covers everything below it:
 
 ```json
-{"unpackaged_exceptions": {"paths": ["/usr/local/bin/tool", "/opt/app/*"]}}
+{"programs": {"unpackaged_exceptions": {"paths": ["/usr/local/bin/tool", "/opt/app/*"]}}}
 ```
 
 Use only files and directories that just `root` can modify: any program placed there is allowed. nEdge Lite warns when other users can write to them.
@@ -593,7 +603,7 @@ Earlier versions read some nDPI files from objects of the policy file. These obj
 
 The objects can then be removed from the policy file.
 
-The `{"blacklists": ["<url>", ...]}` object of earlier versions, which had no effect on the traffic, is ignored too: use [`blacklist`](#blacklists) objects.
+The `{"blacklists": ["<url>", ...]}` object of earlier versions, which had no effect on the traffic, is ignored too: use the [`lists`](#blacklists) of the `blacklists` object.
 
 ## Quick Recipes
 

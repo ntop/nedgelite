@@ -255,7 +255,7 @@ An invalid file gets `400` with `errors` and `warnings`, as for `PUT /config`.
 
 ### GET /config/objects {#get-config-objects}
 
-Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `routing`, `gateway`, `routing_policy`, `blacklist`, `blacklist_exceptions`, `unpackaged_exceptions`, `enforcement`, or `geoip`, `category_file`, `custom_protocols`, `blacklists` for the ignored [objects of earlier versions](/policies.md#files-moved-to-options)), plus the ETag, the generation and whether the file has comments.
+Returns the policy file as parsed JSON objects, each with the line where it starts and its kind (`pool`, `policy`, `routing`, `gateway`, `routing_policy`, `blacklists`, `programs`, `enforcement`, or `geoip`, `category_file`, `custom_protocols` for the ignored [objects of earlier versions](/policies.md#files-moved-to-options)), plus the ETag, the generation and whether the file has comments.
 
 ```shell
 curl -sk -H "$AUTH" $API/config/objects
