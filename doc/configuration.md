@@ -140,10 +140,10 @@ sudo nedgelite -q 0 --reeval precise
 
 **--max-pools \<num\>**, **--max-policies \<num\>**
 
-Maximum number of pools and policies in the policy file, 1–65535. Default: 16 each. A file over the limits is rejected.
+Maximum number of pools and policies in the policy file, 1–65535. Default: 4096 each. A file over the limits is rejected.
 
 ```shell
-sudo nedgelite -q 0 --max-pools 256 --max-policies 64
+sudo nedgelite -q 0 --max-pools 8192 --max-policies 8192
 ```
 
 **--ndpi-protocols \<path\>**

@@ -49,7 +49,7 @@ Older versions of nEdge Lite only accept one object per line. To convert a file 
 jq -c . policy-readable.json > /etc/nedgelite/policy.json
 ```
 
-By default a policy file can define up to 16 pools and 16 policies. Raise the limits with `--max-pools` and `--max-policies` (up to 65535 each).
+By default a policy file can define up to 4096 pools and 4096 policies, as many as ntopng. Change the limits with `--max-pools` and `--max-policies` (up to 65535 each).
 
 ## Pool Definitions
 
@@ -426,12 +426,14 @@ Filter by continent. Requires the [GeoIP databases](#geoip-databases).
 **Valid Continents**:
 
 - `Africa`
+- `Antarctica`
 - `Asia`
 - `Europe`
 - `NorthAmerica`
+- `Oceania`
 - `SouthAmerica`
 
-Oceania and Antarctica are not supported: use `countries` for them.
+The two-letter codes sent by ntopng (`AF`, `AN`, `AS`, `EU`, `NA`, `OC`, `SA`) are accepted too.
 
 ### ASN (Autonomous System Number)
 

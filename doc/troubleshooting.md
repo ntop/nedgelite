@@ -371,7 +371,7 @@ With the [REST API](/rest_api.md) enabled, `POST /api/v1/config/validate` checks
 
 2.  **Too many pools or policies**:
 
-    The default limits are 16 pools and 16 policies. Raise them with `--max-pools` and `--max-policies`.
+    The default limits are 4096 pools and 4096 policies. Raise them with `--max-pools` and `--max-policies`.
 
 3.  **Unknown protocol or category names**:
 
